@@ -1,0 +1,44 @@
+# Frontend (React Native/Expo)
+ruggher-app/node_modules/
+ruggher-app/.expo/
+ruggher-app/dist/
+ruggher-app/web-build/
+ruggher-app/.expo-shared/
+
+# Backend (Python/FastAPI)
+ruggher-backend/__pycache__/
+ruggher-backend/*.py[cod]
+ruggher-backend/*$py.class
+ruggher-backend/.Python
+ruggher-backend/env/
+ruggher-backend/venv/
+ruggher-backend/ENV/
+ruggher-backend/*.egg-info/
+
+# Environment variables
+.env
+.env.local
+*.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Build artifacts
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.keystore
+!debug.keystore
