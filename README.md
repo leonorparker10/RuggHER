@@ -57,5 +57,3 @@ users, cycle_settings, period_days, workouts, rugby_events, injuries, safety_con
 ## API Routes
 
 `/auth` `/cycle` `/workouts` `/injuries` `/safety-contacts` `/users`
-
-`/auth` `/cycle` `/workouts` `/injuries` `/safety-contacts` `/users`
