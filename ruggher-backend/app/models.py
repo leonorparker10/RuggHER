@@ -51,6 +51,8 @@ class User(Base):
     workouts = relationship("Workout", back_populates="user")
     injuries = relationship("Injury", back_populates="user")
     safety_contacts = relationship("SafetyContact", back_populates="user")
+    unavailable_days = relationship("UnavailableDay", back_populates="user")
+    workout_plans = relationship("WorkoutPlan", back_populates="user")
 
 
 class CycleSettings(Base):
@@ -165,3 +167,26 @@ class SafetyContact(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="safety_contacts")
+
+    class UnavailableDay(Base):
+        """Days when user cannot train."""
+    __tablename__ = "unavailable_days"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    date = Column(Date)
+    reason = Column(String, nullable=True)
+
+    user = relationship("User", back_populates="unavailable_days")
+
+
+class WorkoutPlan(Base):
+    """AI-generated 4-week workout plans."""
+    __tablename__ = "workout_plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    created_at = Column(DateTime, default=datetime.utcnow)
+    plan_data = Column(Text)
+
+    user = relationship("User", back_populates="workout_plans")
