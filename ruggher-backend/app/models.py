@@ -168,8 +168,8 @@ class SafetyContact(Base):
 
     user = relationship("User", back_populates="safety_contacts")
 
-    class UnavailableDay(Base):
-        """Days when user cannot train."""
+class UnavailableDay(Base):
+    """Days when user cannot train."""
     __tablename__ = "unavailable_days"
 
     id = Column(Integer, primary_key=True, index=True)

@@ -21,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.database import get_db, engine
 from app import models
-from app.routers import auth, cycle, users, workouts, injuries, safety_contacts
+from app.routers import auth, cycle, users, workouts, injuries, safety_contacts, ai
 
 # Initialize FastAPI application
 app = FastAPI(
@@ -46,7 +46,7 @@ app.include_router(users.router)
 app.include_router(workouts.router)
 app.include_router(injuries.router)
 app.include_router(safety_contacts.router)
-
+app.include_router(ai.router, prefix="/ai", tags=["AI"])
 
 @app.get("/")
 def read_root():
