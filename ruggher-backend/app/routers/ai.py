@@ -25,16 +25,17 @@ def calculate_cycle_phase(logged_days, cycle_settings):
     sorted_days = sorted([d.date for d in logged_days], reverse=True)
     today = datetime.now().date()
 
-    most_recent_period = None
-    for i, day in enumerate(sorted_days):
-        if i == 0 or (sorted_days[i-1] - day).days > 1:
-            most_recent_period = day
+    # Find the START of the most recent period cluster
+    # sorted_days is newest first, so walk back through consecutive days
+    most_recent_period_start = sorted_days[0]
+    for i in range(len(sorted_days) - 1):
+        if (sorted_days[i] - sorted_days[i + 1]).days == 1:
+            most_recent_period_start = sorted_days[i + 1]
+        else:
             break
 
-    if not most_recent_period:
-        return None
+    days_since_period = (today - most_recent_period_start).days
 
-    days_since_period = (today - most_recent_period).days
     cycle_day = (days_since_period % cycle_settings.cycle_length) + 1
 
     if cycle_day <= cycle_settings.period_length:
@@ -163,51 +164,69 @@ async def get_current_plan(
 
 @router.post("/mark-unavailable")
 async def mark_day_unavailable(
-        date: str,
-        reason: Optional[str] = None,
+        request: dict,
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """Mark a day as unavailable for training."""
+    """Mark a day as unavailable"""
+    date = request.get("date")  # YYYY-MM-DD format
+    reason = request.get("reason", "Unavailable")
 
+    if not date:
+        raise HTTPException(status_code=400, detail="Date is required")
+
+    # Check if already exists
+    existing = db.query(models.UnavailableDay).filter(
+        models.UnavailableDay.user_id == current_user["id"],
+        models.UnavailableDay.date == date
+    ).first()
+
+    if existing:
+        existing.reason = reason
+        db.commit()
+        return {"message": "Day updated", "date": date, "reason": reason}
+
+    # Create new
     unavailable_day = models.UnavailableDay(
         user_id=current_user["id"],
-        date=datetime.strptime(date, "%Y-%m-%d").date(),
+        date=date,
         reason=reason
     )
     db.add(unavailable_day)
     db.commit()
-    db.refresh(unavailable_day)
 
-    return {
-        "id": unavailable_day.id,
-        "date": unavailable_day.date.isoformat(),
-        "reason": unavailable_day.reason
-    }
+    return {"message": "Day marked as unavailable", "date": date, "reason": reason}
 
 
 @router.delete("/unavailable/{date}")
-async def remove_unavailable_day(
-        date: str,
+async def remove_day_unavailable(
+        date: str,  # YYYY-MM-DD format
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """Remove unavailable day marking."""
-
+    """Remove unavailable status"""
     unavailable_day = db.query(models.UnavailableDay).filter(
         models.UnavailableDay.user_id == current_user["id"],
-        models.UnavailableDay.date == datetime.strptime(date, "%Y-%m-%d").date()
+        models.UnavailableDay.date == date
     ).first()
 
     if not unavailable_day:
-        raise HTTPException(status_code=404, detail="Unavailable day not found")
+        raise HTTPException(status_code=404, detail="Day not found")
 
     db.delete(unavailable_day)
     db.commit()
 
-    return {"message": "Unavailable day removed"}
-
-
+    return {"message": "Day marked as available", "date": date}
+@router.get("/unavailable")
+async def get_unavailable_days(
+        current_user: dict = Depends(get_current_user),
+        db: Session = Depends(get_db)
+):
+    """Get all unavailable days for the current user"""
+    unavailable_days = db.query(models.UnavailableDay).filter(
+        models.UnavailableDay.user_id == current_user["id"]
+    ).all()
+    return [{"date": str(day.date), "reason": day.reason} for day in unavailable_days]
 @router.get("/cycle-tips")
 async def get_cycle_phase_tips(
         phase: str,

@@ -21,17 +21,13 @@ import os
 # Load environment variables from .env file
 load_dotenv()
 
-# Get database URL from environment (format: postgresql://user:pass@host:port/dbname)
-DATABASE_URL = os.getenv("DATABASE_URL")
+# For SQLite (development)
+DATABASE_URL = "sqlite:///./ruggher.db"
 
-if not DATABASE_URL:
-    raise ValueError("DATABASE_URL not found in .env file!")
-
-# Create SQLAlchemy engine with connection pooling
+# Create SQLAlchemy engine
 engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True,    # Check connection health before using
-    pool_recycle=3600,     # Recycle connections after 1 hour
+    connect_args={"check_same_thread": False}  # Only needed for SQLite
 )
 
 # Create SessionLocal class for database sessions

@@ -39,10 +39,13 @@ import {
     TextInput,
     Alert,
     ActivityIndicator,
+    KeyboardAvoidingView,
+    Platform,
+
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
-import { workoutService, cycleService } from '../services/api';
+import { workoutService, cycleService, aiService  } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
 
 type Workout = {
@@ -76,6 +79,9 @@ type WorkoutDay = {
     phaseColor: string;
     workouts: Workout[];
     rugbyEvents: RugbyEvent[];
+    aiRecommendation?: any;
+    isUnavailable?: boolean;
+    unavailableReason?: string;
 };
 
 type GymSet = {
@@ -121,6 +127,10 @@ export default function WorkoutScreen() {
     ]);
     const [gymNotes, setGymNotes] = useState('');
 
+    // Unavailable days states
+    const [unavailableDays, setUnavailableDays] = useState<any[]>([]);
+
+
     /**
      * Reload week data when screen gains focus or week offset changes.
      */
@@ -157,13 +167,15 @@ export default function WorkoutScreen() {
             const startDate = dates[0].toISOString().split('T')[0];
             const endDate = dates[6].toISOString().split('T')[0];
 
-            const [workouts, rugbyEvents, settings, loggedDays] = await Promise.all([
+            const [workouts, rugbyEvents, settings, loggedDays, aiPlanData, unavailableDaysData] = await Promise.all([
                 workoutService.getWorkouts(startDate, endDate),
                 workoutService.getRugbyEvents(startDate, endDate),
                 cycleService.getSettings(),
                 cycleService.getLoggedDays(),
+                aiService.getCurrentPlan().catch(() => null), // Get AI plan, or null if error
+                aiService.getUnavailableDays().catch(() => []),
             ]);
-
+            setUnavailableDays(unavailableDaysData);
             // Calculate cycle phases for all dates in week
             const cyclePhases = calculateCyclePhases(loggedDays, settings);
 
@@ -187,8 +199,44 @@ export default function WorkoutScreen() {
                     phaseColor: phaseInfo.phaseColor,
                     workouts: dayWorkouts,
                     rugbyEvents: dayEvents,
+                    aiRecommendation: null, // Will be filled in next step
                 };
+
             });
+
+            // Calculate AI recommendations for each day
+            let aiPlanWorkouts: any = {};
+            if (aiPlanData?.plan) {
+                const planCreatedDate = new Date(aiPlanData.created_at);
+
+                // First, build the aiPlanWorkouts lookup
+                weekDays.forEach(day => {
+                    const dayDate = new Date(day.date);
+                    const daysSinceStart = Math.floor((dayDate.getTime() - planCreatedDate.getTime()) / (1000 * 60 * 60 * 24));
+                    const planDay = ((daysSinceStart % 28) + 28) % 28 + 1; // 1-28
+
+                    // Find the workout for this day
+                    for (const week of aiPlanData.plan.weeks || []) {
+                        const dayWorkout = week.days?.find((d: any) => d.day_number === planDay);
+                        if (dayWorkout) {
+                            aiPlanWorkouts[day.date] = dayWorkout;
+                            break;
+                        }
+                    }
+                });
+
+
+
+                // Then assign to each day
+                weekDays.forEach(day => {
+                    day.aiRecommendation = aiPlanWorkouts[day.date] || null;
+
+                    // Check if day is unavailable
+                    const unavailable = unavailableDaysData.find((ud: any) => ud.date === day.date);
+                    day.isUnavailable = !!unavailable;
+                    day.unavailableReason = unavailable?.reason || '';
+                });
+            }
 
             setWeekData(weekDays);
         } catch (error) {
@@ -199,14 +247,16 @@ export default function WorkoutScreen() {
         }
     };
 
+
+
     /**
      * Calculate cycle phases for all dates based on logged period days.
-     *
-     * Logic:
-     * 1. Find most recent period start (first day after gap >2 days)
-     * 2. Calculate actual period length (consecutive logged days)
-     * 3. Determine phases: Menstrual, Follicular, Ovulation, Luteal
-     * 4. Ovulation occurs ~14 days before next period (cycle midpoint)
+     * Uses settings for cycle_length and period_length — scales to any values.
+     * Phase boundaries match backend logic exactly:
+     * - Menstrual: days 1 to period_length
+     * - Follicular: period_length+1 to cycleLength-16
+     * - Ovulation: cycleLength-15 to cycleLength-13 (always ~14 days before next period)
+     * - Luteal: cycleLength-12 to cycleLength
      *
      * @returns Object mapping date strings to {phase, phaseColor}
      */
@@ -217,60 +267,52 @@ export default function WorkoutScreen() {
             return phases;
         }
 
-        // Format logged days as Date objects
+        const cycleLength = settings.cycle_length;
+        const periodLength = settings.period_length;
+
+        // Format logged days as Date objects, sorted newest first
         const formattedDays = loggedDays.map((day: any) => {
             const [year, month, dayNum] = day.date.split('-');
             return new Date(year, parseInt(month) - 1, parseInt(dayNum));
         }).sort((a, b) => b.getTime() - a.getTime());
 
-        // Find most recent period start (gap >2 days indicates new period)
+        // Find the START of the most recent period by walking back through consecutive days
         let periodStart = formattedDays[0];
         for (let i = 0; i < formattedDays.length - 1; i++) {
-            const currentDay = formattedDays[i];
-            const nextDay = formattedDays[i + 1];
-            const daysBetween = Math.floor((currentDay.getTime() - nextDay.getTime()) / (1000 * 60 * 60 * 24));
-            if (daysBetween > 2) {
-                periodStart = currentDay;
+            const daysBetween = Math.floor((formattedDays[i].getTime() - formattedDays[i + 1].getTime()) / (1000 * 60 * 60 * 24));
+            if (daysBetween === 1) {
+                periodStart = formattedDays[i + 1];
+            } else {
                 break;
             }
-            periodStart = nextDay;
         }
 
-        // Calculate actual period length (consecutive logged days)
-        let periodLength = 1;
-        for (let i = 0; i < formattedDays.length - 1; i++) {
-            const currentDay = formattedDays[i];
-            const nextDay = formattedDays[i + 1];
-            const daysBetween = Math.floor((currentDay.getTime() - nextDay.getTime()) / (1000 * 60 * 60 * 24));
-            if (daysBetween > 1) break;
-            periodLength++;
-        }
+        // Phase boundaries — matches backend exactly, scales with any cycle/period length
+        // Ovulation is always ~14 days before end of cycle
+        const follicularEnd = cycleLength - 14 - 2;
+        const ovulationEnd = cycleLength - 14 + 1;
 
         // Generate phases for all dates (±30 days from period start)
-        const cycleLength = settings.cycle_length;
-        const ovulationDay = Math.floor(cycleLength / 2);
-
         for (let i = -30; i < 60; i++) {
             const date = new Date(periodStart);
             date.setDate(date.getDate() + i);
             const dateStr = date.toISOString().split('T')[0];
 
-            const daysSince = i;
-            const currentDay = ((daysSince % cycleLength) + cycleLength) % cycleLength + 1;
+            // Day in cycle (1-based), wraps correctly for any cycle length
+            const currentDay = ((i % cycleLength) + cycleLength) % cycleLength + 1;
 
             let phase = '';
             let phaseColor = '';
 
-            // Determine phase based on day in cycle
-            if (currentDay >= 1 && currentDay <= periodLength) {
+            if (currentDay <= periodLength) {
                 phase = 'Menstrual';
                 phaseColor = colors.menstrual;
-            } else if (currentDay === ovulationDay) {
-                phase = 'Ovulation';
-                phaseColor = colors.ovulation;
-            } else if (currentDay > periodLength && currentDay < ovulationDay) {
+            } else if (currentDay <= follicularEnd) {
                 phase = 'Follicular';
                 phaseColor = colors.follicular;
+            } else if (currentDay <= ovulationEnd) {
+                phase = 'Ovulation';
+                phaseColor = colors.ovulation;
             } else {
                 phase = 'Luteal';
                 phaseColor = colors.luteal;
@@ -366,6 +408,9 @@ export default function WorkoutScreen() {
     const handleDayPress = (day: WorkoutDay) => {
         setSelectedDay(day);
         setModalVisible(true);
+        if (day.aiRecommendation) {
+            console.log('AI Recommendation data:', JSON.stringify(day.aiRecommendation, null, 2));
+        }
     };
 
     /**
@@ -396,6 +441,14 @@ export default function WorkoutScreen() {
         }
 
         try {
+            console.log('Adding rugby event with data:', {
+                date: rugbyDate,
+                type: rugbyEventType,
+                time: rugbyTime,
+                location: rugbyLocation,
+                opponent: rugbyEventType === 'Match' ? rugbyOpponent : undefined
+            });
+
             await workoutService.addRugbyEvent(
                 rugbyDate,
                 rugbyEventType,
@@ -411,10 +464,11 @@ export default function WorkoutScreen() {
             setRugbyLocation('');
             setRugbyOpponent('');
             loadWeekData();
-        } catch (error) {
-            console.error('Error adding rugby event:', error);
-            Alert.alert('Error', 'Failed to add rugby event');
-        }
+        }  catch (error: any) {
+        console.error('Error adding rugby event:', error);
+        console.error('Error details:', error.response?.data || error.message);
+        Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
+    }
     };
 
     /**
@@ -695,6 +749,8 @@ export default function WorkoutScreen() {
                     </TouchableOpacity>
                 </View>
 
+
+
                 {/* Week Days List */}
                 <View style={styles.daysSection}>
                     <Text style={styles.sectionTitle}>THIS WEEK</Text>
@@ -713,33 +769,36 @@ export default function WorkoutScreen() {
                                     {new Date(day.date).getDate()}
                                 </Text>
 
-                                {/* Rugby event icons */}
-                                {day.rugbyEvents.length > 0 && (
-                                    <View style={styles.rugbyIconContainer}>
-                                        {day.rugbyEvents.map((event, idx) => (
-                                            <Ionicons
-                                                key={idx}
-                                                name={event.is_skipped ? "close-circle" : "american-football"}
-                                                size={16}
-                                                color={event.is_skipped ? "#E74C3C" : colors.softPink}
-                                            />
-                                        ))}
+
+
+                                {/* Unavailable indicator */}
+                                {day.isUnavailable && (
+                                    <Ionicons name="ban" size={16} color="#E74C3C" style={{ marginTop: 4 }} />
+                                )}
+
+                            </View>
+
+                            {/* Middle: Phase, AI, Rugby, Workouts */}
+                            <View style={styles.dayMiddle}>
+                                {/* Phase indicator */}
+                                <View style={styles.phaseTag}>
+                                    <View style={[styles.phaseDot, { backgroundColor: day.phaseColor }]} />
+                                    <Text style={styles.phaseText}>{day.phase}</Text>
+                                </View>
+
+                                {/* AI Recommendation */}
+                                {day.aiRecommendation && (
+                                    <View style={styles.aiRecommendationBrief}>
+                                        <Ionicons name="sparkles" size={14} color={colors.sageGreen} />
+                                        <Text style={styles.aiRecommendationText}>
+                                            {day.aiRecommendation.title}
+                                        </Text>
                                     </View>
                                 )}
 
-                                {/* Cycle phase colour bar */}
-                                <View style={[styles.phaseBar, { backgroundColor: day.phaseColor }]} />
-                            </View>
-
-                            {/* Middle: Day name, events, workouts, phase */}
-                            <View style={styles.dayMiddle}>
-                                <Text style={styles.dayTitle}>{day.dayName}</Text>
-
-                                {/* Rugby events brief */}
-                                {day.rugbyEvents.length > 0 && (
-                                    <View style={styles.rugbyEventsList}>
-                                        {day.rugbyEvents.map((event, idx) => (
-                                            <View key={idx} style={styles.rugbyEventBrief}>
+                                {/* Rugby events */}
+                                {day.rugbyEvents.length > 0 && day.rugbyEvents.map((event, idx) => (
+                                    <View key={idx} style={styles.rugbyEventBrief}>
                                                 <Ionicons
                                                     name={event.is_skipped ? "close-circle" : "american-football"}
                                                     size={14}
@@ -753,10 +812,9 @@ export default function WorkoutScreen() {
                                                 </Text>
                                             </View>
                                         ))}
-                                    </View>
-                                )}
 
-                                {/* Workouts brief */}
+
+                                {/* Logged workouts */}
                                 {day.workouts.length > 0 ? (
                                     <View style={styles.workoutsList}>
                                         {day.workouts.map((workout, idx) => (
@@ -774,17 +832,11 @@ export default function WorkoutScreen() {
                                             </View>
                                         ))}
                                     </View>
-                                ) : day.rugbyEvents.length === 0 ? (
+                                ) : day.rugbyEvents.length === 0 && !day.aiRecommendation ? (
                                     <View style={styles.restDayInfo}>
                                         <Text style={styles.restText}>No activities</Text>
                                     </View>
                                 ) : null}
-
-                                {/* Cycle phase tag */}
-                                <View style={styles.phaseTag}>
-                                    <View style={[styles.phaseDot, { backgroundColor: day.phaseColor }]} />
-                                    <Text style={styles.phaseText}>{day.phase}</Text>
-                                </View>
                             </View>
 
                             {/* Right: Chevron icon */}
@@ -828,6 +880,8 @@ export default function WorkoutScreen() {
                                     </TouchableOpacity>
                                 </View>
 
+                                <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+
                                 {/* Log Workout Button */}
                                 <TouchableOpacity
                                     style={styles.logWorkoutButton}
@@ -837,154 +891,299 @@ export default function WorkoutScreen() {
                                     <Text style={styles.logWorkoutButtonText}>Log Workout</Text>
                                 </TouchableOpacity>
 
-                                {/* Rugby Events Section */}
-                                {selectedDay.rugbyEvents.length > 0 && (
-                                    <View style={styles.rugbyEventsSection}>
-                                        <Text style={styles.modalSectionTitle}>Rugby Events</Text>
-                                        {selectedDay.rugbyEvents.map((event, idx) => (
-                                            <View key={idx} style={[
-                                                styles.rugbyEventCard,
-                                                event.is_skipped && styles.rugbyEventCardSkipped
-                                            ]}>
-                                                <Ionicons
-                                                    name={event.is_skipped ? "close-circle" : "american-football"}
-                                                    size={24}
-                                                    color={event.is_skipped ? "#E74C3C" : colors.softPink}
-                                                />
-                                                <View style={styles.rugbyEventDetails}>
-                                                    <Text style={[
-                                                        styles.rugbyEventType,
-                                                        event.is_skipped && styles.rugbyEventTypeSkipped
-                                                    ]}>
-                                                        {event.type} {event.is_skipped && '(Cancelled)'}
-                                                    </Text>
-                                                    <Text style={styles.rugbyEventInfoText}>
-                                                        {event.time} • {event.location}
-                                                    </Text>
-                                                    {event.opponent && (
-                                                        <Text style={styles.rugbyEventOpponent}>
-                                                            vs {event.opponent}
-                                                        </Text>
-                                                    )}
 
-                                                    {/* Cancel and Delete buttons */}
-                                                    <View style={styles.rugbyEventActions}>
-                                                        {!event.is_skipped && (
-                                                            <TouchableOpacity
-                                                                style={styles.cancelRugbyButton}
-                                                                onPress={() => handleSkipRugbyEvent(event.id, event.type)}
-                                                            >
-                                                                <Ionicons name="close-circle-outline" size={18} color="#E74C3C" />
-                                                                <Text style={styles.cancelRugbyButtonText}>
-                                                                    Cancel
-                                                                </Text>
-                                                            </TouchableOpacity>
-                                                        )}
-                                                        <TouchableOpacity
-                                                            style={styles.deleteButton}
-                                                            onPress={() => handleDeleteRugbyEvent(event.id, event.type)}
-                                                        >
-                                                            <Ionicons name="trash-outline" size={18} color="#E74C3C" />
-                                                            <Text style={styles.deleteButtonText}>Delete</Text>
-                                                        </TouchableOpacity>
-                                                    </View>
-                                                </View>
-                                            </View>
-                                        ))}
-                                    </View>
-                                )}
-
-                                {/* Logged Workouts Section */}
-                                {selectedDay.workouts.length > 0 ? (
-                                    <ScrollView style={styles.modalScroll}>
-                                        <Text style={styles.modalSectionTitle}>Logged Workouts</Text>
-                                        {selectedDay.workouts.map((workout, index) => (
-                                            <View key={index} style={styles.detailedWorkout}>
-                                                <View style={styles.workoutHeader}>
-                                                    <View style={styles.workoutNumber}>
-                                                        <Text style={styles.workoutNumberText}>{index + 1}</Text>
-                                                    </View>
-                                                    <View style={styles.detailedWorkoutInfo}>
-                                                        <Text style={styles.detailedWorkoutType}>
-                                                            {workout.type === 'run' ? 'Run' : 'Gym Session'}
+                                    {/* Mark Unavailable */}
+                                    {!selectedDay.isUnavailable ? (
+                                        <TouchableOpacity
+                                            style={styles.markUnavailableButton}
+                                            onPress={async () => {
+                                                if (!selectedDay) return;
+                                                try {
+                                                    await aiService.markDayUnavailable(selectedDay.date, 'Unavailable');
+                                                    setSelectedDay({
+                                                        ...selectedDay,
+                                                        isUnavailable: true,
+                                                        unavailableReason: 'Unavailable'
+                                                    });
+                                                    Alert.alert('Success', 'Day marked as unavailable');
+                                                    loadWeekData();
+                                                } catch (error) {
+                                                    console.error('Error marking day unavailable:', error);
+                                                    Alert.alert('Error', 'Failed to mark day unavailable');
+                                                }
+                                            }}
+                                        >
+                                            <Ionicons name="ban" size={16} color="#E74C3C" />
+                                            <Text style={styles.markUnavailableButtonText}>Mark Unavailable</Text>
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View style={styles.unavailableInfo}>
+                                            <Ionicons name="ban" size={16} color="#E74C3C" />
+                                            <Text style={styles.unavailableLabel}>Unavailable</Text>
+                                            <TouchableOpacity
+                                                onPress={async () => {
+                                                    if (!selectedDay) return;
+                                                    try {
+                                                        await aiService.removeDayUnavailable(selectedDay.date);
+                                                        setSelectedDay({
+                                                            ...selectedDay,
+                                                            isUnavailable: false,
+                                                            unavailableReason: ''
+                                                        });
+                                                        Alert.alert('Success', 'Day marked as available');
+                                                        loadWeekData();
+                                                    } catch (error) {
+                                                        console.error('Error removing unavailable day:', error);
+                                                        Alert.alert('Error', 'Failed to update day');
+                                                    }
+                                                }}
+                                                style={{ padding: 4 }}
+                                            >
+                                                <Ionicons name="close-circle" size={20} color="#E74C3C" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                    {/* Rugby Events Section */}
+                                    {selectedDay.rugbyEvents.length > 0 && (
+                                        <View style={styles.rugbyEventsSection}>
+                                            <Text style={styles.modalSectionTitle}>Rugby Events</Text>
+                                            {selectedDay.rugbyEvents.map((event, idx) => (
+                                                <View key={idx} style={[
+                                                    styles.rugbyEventCard,
+                                                    event.is_skipped && styles.rugbyEventCardSkipped
+                                                ]}>
+                                                    <Ionicons
+                                                        name={event.is_skipped ? "close-circle" : "american-football"}
+                                                        size={24}
+                                                        color={event.is_skipped ? "#E74C3C" : colors.softPink}
+                                                    />
+                                                    <View style={styles.rugbyEventDetails}>
+                                                        <Text style={[
+                                                            styles.rugbyEventType,
+                                                            event.is_skipped && styles.rugbyEventTypeSkipped
+                                                        ]}>
+                                                            {event.type} {event.is_skipped && '(Cancelled)'}
                                                         </Text>
-                                                        {/* Run details: distance, duration, pace */}
-                                                        {workout.type === 'run' && (
-                                                            <View style={styles.workoutMetaRow}>
-                                                                <Text style={styles.metaText}>
-                                                                    {workout.distance}km • {workout.duration} • {workout.pace}
-                                                                </Text>
-                                                            </View>
-                                                        )}
-                                                        {/* Gym details: exercise count */}
-                                                        {workout.type === 'gym' && workout.exercises && (
-                                                            <Text style={styles.metaText}>
-                                                                {workout.exercises.length} exercises
+                                                        <Text style={styles.rugbyEventInfoText}>
+                                                            {event.time} • {event.location}
+                                                        </Text>
+                                                        {event.opponent && (
+                                                            <Text style={styles.rugbyEventOpponent}>
+                                                                vs {event.opponent}
                                                             </Text>
                                                         )}
                                                     </View>
-                                                    {/* Completion status badges */}
-                                                    {workout.is_completed && (
-                                                        <View>
-                                                            <Ionicons name="checkmark-circle" size={32} color={colors.sageGreen} />
-                                                            <Text style={styles.statusText}>Complete</Text>
+                                                    <TouchableOpacity
+                                                        onPress={() => handleDeleteRugbyEvent(event.id, event.type)}
+                                                        style={{ padding: 8 }}
+                                                    >
+                                                        <Ionicons name="trash-outline" size={20} color="#E74C3C" />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+
+                                    {/* Logged Workouts Section */}
+                                    {selectedDay.workouts.length > 0 ? (
+                                        <View style={styles.loggedWorkoutsSection}>
+                                            <Text style={styles.modalSectionTitle}>Logged Workouts</Text>
+                                            {selectedDay.workouts.map((workout, index) => (
+                                                <View key={index} style={styles.detailedWorkout}>
+                                                    <View style={styles.workoutHeader}>
+                                                        <View style={styles.detailedWorkoutInfo}>
+                                                            <Text style={styles.detailedWorkoutType}>
+                                                                {workout.type === 'run' ? 'Run' : 'Gym Session'}
+                                                            </Text>
+                                                            {/* Run details: distance, duration, pace */}
+                                                            {workout.type === 'run' && (
+                                                                <View style={styles.workoutMetaRow}>
+                                                                    <Text style={styles.metaText}>
+                                                                        {workout.distance}km • {workout.duration} • {workout.pace}
+                                                                    </Text>
+                                                                </View>
+                                                            )}
+                                                            {/* Gym details: exercise count */}
+                                                            {workout.type === 'gym' && workout.exercises && (
+                                                                <Text style={styles.metaText}>
+                                                                    {workout.exercises.length} exercises
+                                                                </Text>
+                                                            )}
+                                                        </View>
+                                                        {/* Completion status badges */}
+                                                        {workout.is_completed && (
+                                                            <View>
+                                                                <Ionicons name="checkmark-circle" size={32} color={colors.sageGreen} />
+                                                                <Text style={styles.statusText}>Complete</Text>
+                                                            </View>
+                                                        )}
+                                                        {workout.is_skipped && (
+                                                            <View>
+                                                                <Ionicons name="close-circle" size={32} color="#E74C3C" />
+                                                                <Text style={[styles.statusText, { color: '#E74C3C' }]}>Skipped</Text>
+                                                            </View>
+                                                        )}
+                                                    </View>
+
+                                                    {/* Workout notes */}
+                                                    {workout.notes && (
+                                                        <Text style={styles.workoutNotes}>Notes: {workout.notes}</Text>
+                                                    )}
+
+                                                    {/* Gym exercise details */}
+                                                    {workout.type === 'gym' && workout.exercises && (
+                                                        <View style={styles.exerciseList}>
+                                                            <Text style={styles.exerciseTitle}>Exercises:</Text>
+                                                            {workout.exercises.map((exercise: any, idx: number) => (
+                                                                <View key={idx} style={styles.exerciseItem}>
+                                                                    <View style={styles.exerciseBullet} />
+                                                                    <View style={{ flex: 1 }}>
+                                                                        <Text style={styles.exerciseText}>
+                                                                            {exercise.name}
+                                                                        </Text>
+                                                                        {exercise.sets && exercise.sets.map((set: any, setIdx: number) => (
+                                                                            <Text key={setIdx} style={styles.exerciseSetText}>
+                                                                                Set {setIdx + 1}: {set.reps} reps @ {set.weight}kg
+                                                                            </Text>
+                                                                        ))}
+                                                                    </View>
+                                                                </View>
+                                                            ))}
                                                         </View>
                                                     )}
-                                                    {workout.is_skipped && (
-                                                        <View>
-                                                            <Ionicons name="close-circle" size={32} color="#E74C3C" />
-                                                            <Text style={[styles.statusText, { color: '#E74C3C' }]}>Skipped</Text>
+
+                                                    {/* Delete workout button */}
+                                                    <TouchableOpacity
+                                                        onPress={() => handleDeleteWorkout(workout.id, workout.type === 'run' ? 'run' : 'gym session')}
+                                                        style={{ padding: 8, position: 'absolute', top: 12, right: 12 }}
+                                                    >
+                                                        <Ionicons name="trash-outline" size={20} color="#E74C3C" />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    ) : selectedDay.rugbyEvents.length === 0 && !selectedDay.aiRecommendation ? (
+                                        <View style={styles.restDayContainer}>
+                                            <Ionicons name="calendar-outline" size={64} color={colors.textSecondary} />
+                                            <Text style={styles.restDayTitle}>No Activities Yet</Text>
+                                            <Text style={styles.restDayText}>
+                                                Log a workout or add a rugby event to track your training.
+                                            </Text>
+                                        </View>
+                                    ) : null}
+
+                                    {/* AI Recommendation Section */}
+                                    {selectedDay.aiRecommendation && (
+                                        <View style={styles.aiRecommendationSection}>
+                                            <Text style={styles.modalSectionTitle}>AI Generated Workout</Text>
+                                            {(() => {
+
+                                        const details = selectedDay.aiRecommendation.details || '';
+                                        const lines = details.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 0);
+
+                                        let warmUp = '';
+                                        let coolDown = '';
+                                        const exercises: string[] = [];
+
+                                        lines.forEach((line: string) => {
+                                            if (line.toLowerCase().startsWith('warm-up:') || line.toLowerCase().startsWith('warm up:')) {
+                                                warmUp = line.replace(/^warm-?\s*up:\s*/i, '');
+                                            } else if (line.toLowerCase().startsWith('cool-down:') || line.toLowerCase().startsWith('cool down:')) {
+                                                coolDown = line.replace(/^cool-?\s*down:\s*/i, '');
+                                            } else if (line.toLowerCase().startsWith('workout:')) {
+                                                // skip
+                                            } else if (/^\d+\./.test(line)) {
+                                                exercises.push(line.replace(/^\d+\.\s*/, ''));
+                                            }
+                                        });
+
+                                        const parseExercise = (exerciseLine: string) => {
+                                            const colonIndex = exerciseLine.indexOf(':');
+                                            if (colonIndex === -1) return { name: exerciseLine, setsInfo: '', extraInfo: '' };
+
+                                            const name = exerciseLine.substring(0, colonIndex).trim();
+                                            const rest = exerciseLine.substring(colonIndex + 1).trim();
+
+                                            // Split on first '. ' for sentences
+                                            const periodIndex = rest.indexOf('. ');
+                                            if (periodIndex !== -1) {
+                                                return { name, setsInfo: rest.substring(0, periodIndex + 1).trim(), extraInfo: rest.substring(periodIndex + 1).trim() };
+                                            }
+
+                                            // Extract parenthetical info after reps
+                                            const match = rest.match(/^(.*?\d+[-\d]*\s*reps?[^(]*?)\s*\(([^)]*)\)\s*$/);
+                                            if (match) {
+                                                return { name, setsInfo: match[1].trim(), extraInfo: match[2].trim() };
+                                            }
+
+                                            return { name, setsInfo: rest, extraInfo: '' };
+                                        };
+
+                                        return (
+                                                <View style={styles.aiRecommendationCard}>
+                                                    {/* Title + intensity badge */}
+                                                    <View style={styles.aiCardTopRow}>
+                                                        <View style={styles.aiCardTitleGroup}>
+                                                            <Ionicons name="sparkles" size={18} color={colors.sageGreen} />
+                                                            <Text style={styles.aiCardTitle}>{selectedDay.aiRecommendation.title}</Text>
                                                         </View>
+                                                        <View style={[styles.intensityBadge, {
+                                                            backgroundColor: selectedDay.aiRecommendation.intensity === 'high' ? '#EF5350' :
+                                                                selectedDay.aiRecommendation.intensity === 'moderate' ? '#FFA726' : '#66BB6A'
+                                                        }]}>
+                                                            <Text style={styles.intensityText}>{selectedDay.aiRecommendation.intensity?.toUpperCase()}</Text>
+                                                        </View>
+                                                    </View>
+
+                                                    {/* Type tag */}
+                                                    <View style={styles.aiTypeTag}>
+                                                        <Text style={styles.aiTypeText}>{selectedDay.aiRecommendation.workout_type?.toUpperCase()}</Text>
+                                                    </View>
+
+                                                    {/* Warm Up */}
+                                                    {warmUp && (
+                                                        <>
+                                                            <Text style={styles.aiSectionBold}>Warm Up</Text>
+                                                            <Text style={styles.aiSectionText}>{warmUp}</Text>
+                                                        </>
+                                                    )}
+
+                                                    {/* Main Exercises */}
+                                                    {exercises.length > 0 && (
+                                                        <>
+                                                            <View style={styles.aiDivider} />
+                                                            <Text style={styles.aiExerciseListTitle}>Exercises</Text>
+                                                            {exercises.map((exercise, index) => {
+                                                                const { name, setsInfo, extraInfo } = parseExercise(exercise);
+                                                                return (
+                                                                    <View key={index} style={[styles.aiExerciseItem, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
+                                                                        <Text style={styles.aiExerciseName}>{name}</Text>
+                                                                        {setsInfo ? <Text style={styles.aiExerciseSets}>{setsInfo}</Text> : null}
+                                                                        {extraInfo ? <Text style={styles.aiExerciseExtra}>{extraInfo}</Text> : null}
+                                                                    </View>
+                                                                );
+                                                            })}
+                                                        </>
+                                                    )}
+
+                                                    {/* Cool Down */}
+                                                    {coolDown && (
+                                                        <>
+                                                            <View style={styles.aiDivider} />
+                                                            <Text style={styles.aiSectionBold}>Cool Down</Text>
+                                                            <Text style={styles.aiSectionText}>{coolDown}</Text>
+                                                        </>
                                                     )}
                                                 </View>
 
-                                                {/* Workout notes */}
-                                                {workout.notes && (
-                                                    <Text style={styles.workoutNotes}>Notes: {workout.notes}</Text>
-                                                )}
+                                        );
+                                    })()}
+                                        </View>
+                                    )}
 
-                                                {/* Gym exercise details */}
-                                                {workout.type === 'gym' && workout.exercises && (
-                                                    <View style={styles.exerciseList}>
-                                                        <Text style={styles.exerciseTitle}>Exercises:</Text>
-                                                        {workout.exercises.map((exercise: any, idx: number) => (
-                                                            <View key={idx} style={styles.exerciseItem}>
-                                                                <View style={styles.exerciseBullet} />
-                                                                <View style={{ flex: 1 }}>
-                                                                    <Text style={styles.exerciseText}>
-                                                                        {exercise.name}
-                                                                    </Text>
-                                                                    {exercise.sets && exercise.sets.map((set: any, setIdx: number) => (
-                                                                        <Text key={setIdx} style={styles.exerciseSetText}>
-                                                                            Set {setIdx + 1}: {set.reps} reps @ {set.weight}kg
-                                                                        </Text>
-                                                                    ))}
-                                                                </View>
-                                                            </View>
-                                                        ))}
-                                                    </View>
-                                                )}
 
-                                                {/* Delete workout button */}
-                                                <TouchableOpacity
-                                                    style={styles.deleteWorkoutButton}
-                                                    onPress={() => handleDeleteWorkout(workout.id, workout.type === 'run' ? 'run' : 'gym session')}
-                                                >
-                                                    <Ionicons name="trash-outline" size={18} color="#E74C3C" />
-                                                    <Text style={styles.deleteWorkoutButtonText}>Delete Workout</Text>
-                                                </TouchableOpacity>
-                                            </View>
-                                        ))}
-                                    </ScrollView>
-                                ) : selectedDay.rugbyEvents.length === 0 ? (
-                                    <View style={styles.restDayContainer}>
-                                        <Ionicons name="calendar-outline" size={64} color={colors.textSecondary} />
-                                        <Text style={styles.restDayTitle}>No Activities Yet</Text>
-                                        <Text style={styles.restDayText}>
-                                            Log a workout or add a rugby event to track your training.
-                                        </Text>
-                                    </View>
-                                ) : null}
+                                <View style={{ height: 30 }} />
+                            </ScrollView>
                             </>
                         )}
                     </View>
@@ -1027,6 +1226,8 @@ export default function WorkoutScreen() {
                 </View>
             </Modal>
 
+
+
             {/* Add Rugby Event Modal */}
             <Modal
                 animationType="fade"
@@ -1034,6 +1235,11 @@ export default function WorkoutScreen() {
                 visible={rugbyModalVisible}
                 onRequestClose={() => setRugbyModalVisible(false)}
             >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={{ flex: 1 }}
+                >
+
                 <View style={styles.centeredModalOverlay}>
                     <View style={styles.centeredFormModal}>
                         <View style={styles.formHeader}>
@@ -1132,7 +1338,8 @@ export default function WorkoutScreen() {
                         </ScrollView>
                     </View>
                 </View>
-            </Modal>
+          </KeyboardAvoidingView>
+        </Modal>
 
             {/* Log Run Modal */}
             {selectedWorkoutType === 'Run' && (
@@ -1464,7 +1671,7 @@ const styles = StyleSheet.create({
     rugbyEventBrief: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 4,
+        marginBottom: 12,
     },
     rugbyEventText: {
         fontSize: 13,
@@ -1500,6 +1707,12 @@ const styles = StyleSheet.create({
     phaseTag: {
         flexDirection: 'row',
         alignItems: 'center',
+        marginBottom: 12,
+    },
+    aiRecommendationBrief: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
     },
     phaseDot: {
         width: 8,
@@ -1530,6 +1743,7 @@ const styles = StyleSheet.create({
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         padding: 20,
+        flex: 1,
         maxHeight: '85%',
     },
     modalHeader: {
@@ -1563,11 +1777,13 @@ const styles = StyleSheet.create({
         marginBottom: 16,
     },
     rugbyEventCard: {
-        backgroundColor: colors.softPink + '10',
+        backgroundColor: colors.lightGray + '60',
         flexDirection: 'row',
         padding: 16,
         borderRadius: 12,
         marginBottom: 8,
+        borderWidth: 1,
+        borderColor: colors.lightGray + '99',
     },
     rugbyEventCardSkipped: {
         backgroundColor: '#E74C3C10',
@@ -1597,11 +1813,7 @@ const styles = StyleSheet.create({
         color: colors.softPink,
         marginBottom: 8,
     },
-    rugbyEventActions: {
-        flexDirection: 'row',
-        gap: 8,
-        marginTop: 4,
-    },
+
     cancelRugbyButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1644,29 +1856,17 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     detailedWorkout: {
-        backgroundColor: colors.backgroundLight,
+        backgroundColor: colors.lightGray + '60',
         padding: 16,
         borderRadius: 12,
-        marginBottom: 12,
+        marginBottom: 8,
+        borderWidth: 1,
+        borderColor: colors.lightGray + '99',
     },
     workoutHeader: {
         flexDirection: 'row',
         marginBottom: 12,
-        alignItems: 'center',
-    },
-    workoutNumber: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: colors.sageGreen,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 12,
-    },
-    workoutNumberText: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: colors.background,
+        alignItems: 'flex-start',
     },
     detailedWorkoutInfo: {
         flex: 1,
@@ -1721,24 +1921,6 @@ const styles = StyleSheet.create({
     exerciseText: {
         fontSize: 14,
         color: colors.textSecondary,
-    },
-    deleteWorkoutButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.background,
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: '#E74C3C',
-        marginTop: 12,
-    },
-    deleteWorkoutButtonText: {
-        fontSize: 14,
-        fontWeight: '600',
-        color: '#E74C3C',
-        marginLeft: 6,
     },
     restDayContainer: {
         alignItems: 'center',
@@ -2010,5 +2192,263 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
         marginTop: 2,
         marginLeft: 4,
+    },
+
+    viewAIPlanButton: {
+        backgroundColor: colors.backgroundLight,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 14,
+        borderRadius: 12,
+        borderWidth: 2,
+        borderColor: colors.sageGreen,
+    },
+    viewAIPlanText: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: colors.sageGreen,
+        marginLeft: 8,
+    },
+
+    planOverview: {
+        backgroundColor: colors.softPink + '20',
+        padding: 16,
+        borderRadius: 12,
+        marginBottom: 16,
+    },
+    planOverviewTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: colors.textPrimary,
+        marginBottom: 8,
+    },
+    planOverviewText: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        lineHeight: 20,
+    },
+    weekSection: {
+        marginBottom: 24,
+    },
+    weekTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: colors.sageGreen,
+        marginBottom: 4,
+    },
+    weekFocus: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        marginBottom: 12,
+        fontStyle: 'italic',
+    },
+    planDayCard: {
+        backgroundColor: colors.backgroundLight,
+        padding: 14,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    planDayHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+    },
+    planDayNumber: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: colors.textSecondary,
+    },
+    intensityBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 8,
+    },
+    intensityText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: '#fff',
+        letterSpacing: 0.5,
+    },
+    planDayTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: colors.textPrimary,
+        marginBottom: 4,
+    },
+    planDayType: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.sageGreen,
+        marginBottom: 6,
+        letterSpacing: 1,
+    },
+    planDayDescription: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        lineHeight: 20,
+    },
+    planDayDetails: {
+        fontSize: 13,
+        color: colors.textSecondary,
+        marginTop: 8,
+        fontStyle: 'italic',
+    },
+    aiRecommendationBrief: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
+    },
+
+    aiRecommendationText: {
+        fontSize: 13,
+        color: colors.sageGreen,
+        marginLeft: 6,
+        fontWeight: '600',
+        flex: 1,
+    },
+    aiRecommendationSection: {
+        marginTop: 5,
+        marginBottom: 5,
+
+    },
+    aiRecommendationHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
+        gap: 8,
+    },
+    aiRecommendationCard: {
+        backgroundColor: colors.softPink + '20',
+        padding: 16,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        borderColor: colors.softPink+ '80',
+        shadowColor: colors.softPink,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 6,
+        elevation: 3,
+    },
+    aiCardTopRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    aiCardTitleGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        flex: 1,
+        marginRight: 8,
+    },
+    aiCardTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: colors.textPrimary,
+        flex: 1,
+    },
+    aiTypeTag: {
+        backgroundColor: colors.sageGreen + '15',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 6,
+        alignSelf: 'flex-start',
+        marginBottom: 10,
+    },
+    aiTypeText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.sageGreen,
+        letterSpacing: 1,
+    },
+    aiCardDescription: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        lineHeight: 20,
+    },
+    aiDivider: {
+        height: 1,
+        backgroundColor: colors.sageGreen + '25',
+        marginVertical: 12,
+    },
+    aiSectionBold: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: colors.textPrimary,
+        marginTop: 4,
+        marginBottom: 6,
+    },
+    aiSectionText: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        lineHeight: 20,
+    },
+    aiExerciseListTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: colors.textPrimary,
+        marginBottom: 12,
+    },
+    aiExerciseItem: {
+        marginBottom: 10,
+        paddingBottom: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.lightGray,
+    },
+    aiExerciseName: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: colors.textPrimary,
+    },
+    aiExerciseSets: {
+        fontSize: 14,
+        color: colors.textPrimary,
+        marginTop: 3,
+    },
+    aiExerciseExtra: {
+        fontSize: 13,
+        color: colors.textSecondary,
+        fontStyle: 'italic',
+        marginTop: 3,
+    },
+
+    markUnavailableButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 8,
+        marginBottom: 16,
+    },
+    markUnavailableButtonText: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#E74C3C',
+        marginLeft: 6,
+    },
+    unavailableInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 8,
+        marginBottom: 16,
+
+    },
+    unavailableLabel: {
+        fontSize: 14,
+        fontWeight: '500',
+        color: '#E74C3C',
+        marginLeft: 6,
+        marginRight: 8,
+    },
+
+    loggedWorkoutsSection: {
+        marginBottom: 16,
     },
 });

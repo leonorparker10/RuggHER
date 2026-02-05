@@ -31,7 +31,9 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True)  # Unique login identifier
     hashed_password = Column(String)  # Bcrypt hash, never store plain text
-
+    email_verified = Column(Boolean, default=False, nullable=False)
+    verification_token = Column(String, nullable=True)
+    verification_token_expires = Column(DateTime, nullable=True)
     # Personal information
     first_name = Column(String)
     last_name = Column(String)

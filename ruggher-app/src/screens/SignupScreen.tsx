@@ -16,6 +16,31 @@ import { CommonActions } from '@react-navigation/native';
 import { colors } from '../theme/colors';
 import { authService } from '../services/api';
 
+
+const validatePassword = (password: string): { valid: boolean; errors: string[] } => {
+    const errors: string[] = [];
+
+    if (password.length < 8) {
+        errors.push('At least 8 characters');
+    }
+    if (!/[A-Z]/.test(password)) {
+        errors.push('One uppercase letter');
+    }
+    if (!/[a-z]/.test(password)) {
+        errors.push('One lowercase letter');
+    }
+    if (!/[0-9]/.test(password)) {
+        errors.push('One number');
+    }
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) {
+        errors.push('One special character (!@#$%^&*...)');
+    }
+
+    return {
+        valid: errors.length === 0,
+        errors
+    };
+};
 const RUGBY_POSITIONS = [
     'Prop', 'Hooker', 'Lock', 'Flanker', 'Number 8',
     'Scrum-half', 'Fly-half', 'Centre', 'Wing', 'Fullback'
@@ -41,7 +66,14 @@ export default function SignupScreen({ navigation }: any) {
             Alert.alert('Error', 'Please fill in all fields');
             return;
         }
-
+        const passwordValidation = validatePassword(password);
+        if (!passwordValidation.valid) {
+            Alert.alert(
+                'Invalid Password',
+                'Password must have:\n• ' + passwordValidation.errors.join('\n• ')
+            );
+            return;
+        }
         if (password.length < 8) {
             Alert.alert('Error', 'Password must be at least 8 characters');
             return;
@@ -60,6 +92,16 @@ export default function SignupScreen({ navigation }: any) {
         setLoading(true);
 
         try {
+            console.log('Signup data:', {
+                first_name: firstName,
+                last_name: lastName,
+                email: email,
+                password: password,
+                date_of_birth: dateOfBirth,
+                height: parseFloat(height),
+                weight: parseFloat(weight),
+                rugby_position: rugbyPosition,
+            });
             const response = await authService.signup({
                 first_name: firstName,
                 last_name: lastName,
@@ -72,16 +114,13 @@ export default function SignupScreen({ navigation }: any) {
             });
 
             if (response.success) {
-                // Navigate directly to TabNavigator
-                navigation.dispatch(
-                    CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'TabNavigator' }],
-                    })
-                );
+                // Navigate to email verification
+                navigation.navigate('VerifyEmail', { email: email });
             }
         } catch (error: any) {
-            Alert.alert('Error', error.message || 'Signup failed. Please try again.');
+            console.log('Signup error:', error);
+            console.log('Error response:', error.response?.data);
+            Alert.alert('Error', error.response?.data?.detail || error.message || 'Signup failed. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -129,7 +168,7 @@ export default function SignupScreen({ navigation }: any) {
                         onChangeText={setPassword}
                         secureTextEntry
                     />
-                    <Text style={styles.passwordHint}>Must be at least 8 characters</Text>
+                    <Text style={styles.passwordHint}>Must be at least 8 characters, 1 uppercase letter, 1 number, 1 special character</Text>
                 </View>
 
                 <TextInput

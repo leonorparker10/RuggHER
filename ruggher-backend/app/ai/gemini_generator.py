@@ -41,22 +41,17 @@ CURRENT STATUS:
 - Recent Training: {len(recent_workouts)} workouts in last 7 days
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
 
-PERSONALISATION FACTORS:
+PERSONALISATION FACTORS (use these ONLY to internally calculate loads — do NOT mention any of these in output text):
 
 Age {age or '?'} years:
-- Recovery capacity and training frequency
-- Bone density considerations (especially relevant for female athletes)
-- Appropriate training volume and intensity progression
+- Use to calculate appropriate recovery and intensity
 
 Height {user_profile.get('height', '?')}cm / Weight {user_profile.get('weight', '?')}kg:
-- Power-to-weight ratio for running and explosive movements
-- Body composition considerations for position requirements
-- Appropriate training loads (e.g., weights, running distances)
+- Use ONLY to internally scale weights and distances. Never mention in descriptions.
 
 Position {user_profile.get('rugby_position', 'Unknown')}:
 - Physical demands (forwards need strength/power, backs need speed/agility)
 - Position-specific skills and conditioning
-- Match-specific fitness requirements
 
 SCIENTIFIC CONTEXT:
 - Menstrual Phase: Low oestrogen/progesterone, higher perceived exertion, focus on recovery and technique
@@ -75,7 +70,7 @@ Generate plan as JSON:
           "day_number": 1,
           "workout_type": "run/gym/skills/active_recovery/rest",
           "title": "Short title",
-          "description": "Why this workout for THIS athlete specifically",
+          "description": "Why this workout, written in second person (you/your). Do NOT mention height, weight or body stats.",
           "intensity": "low/moderate/high",
           "details": "Specific exercises with weights/distances appropriate for their stats"
         }},
@@ -89,21 +84,23 @@ Generate plan as JSON:
 
 REQUIREMENTS:
 1. AGE: Adjust recovery days and training intensity appropriately
-2. HEIGHT/WEIGHT: Scale running distances, weights, and conditioning work to their body
+2. HEIGHT/WEIGHT: Use these ONLY internally to calculate appropriate weights, distances and loads. Do NOT mention height, weight or body measurements anywhere in the output.
 3. POSITION: Prioritise position-specific physical requirements
-4. CYCLE PHASE: Adjust intensity based on hormonal profile
-5. INJURY RISK {injury_risk}%: HIGH (>66%)=rest/mobility, MODERATE (34-66%)=reduced load, LOW (<34%)=normal training
-6. ACTIVE INJURIES: Avoid movements that load injured structures
-7. UNAVAILABLE DAYS: Schedule rest or light recovery
-8. PROGRESSIVE OVERLOAD: Increase volume/intensity across 4 weeks
-9. BALANCE: 3-4 hard sessions, 2-3 moderate, 2 rest/recovery per week
-10. SPECIFICITY: Every workout should make sense for THIS athlete's profile
+4. LANGUAGE: Write all descriptions in second person (you/your). Never use "they/their/the athlete". Example: "This session builds your anaerobic capacity" not "This session builds their anaerobic capacity"
+5. CYCLE PHASE: Adjust intensity based on hormonal profile
+6. INJURY RISK {injury_risk}%: HIGH (>66%)=rest/mobility, MODERATE (34-66%)=reduced load, LOW (<34%)=normal training
+7. ACTIVE INJURIES: Avoid movements that load injured structures
+8. UNAVAILABLE DAYS: Schedule rest or light recovery
+9. PROGRESSIVE OVERLOAD: Increase volume/intensity across 4 weeks
+10. BALANCE: 3-4 hard sessions, 2-3 moderate, 2 rest/recovery per week
+11. SPECIFICITY: Every workout should make sense for this rugby position and cycle phase
 
-Examples of personalisation:
-- Lighter athlete: More speed/agility work, moderate weights
-- Heavier forward: Heavy strength work, shorter conditioning runs
-- Younger athlete: Higher training frequency, faster recovery
-- Older athlete: More recovery days, emphasis on mobility
+Examples of good descriptions:
+- "This session focuses on explosive power for your position"
+- "A lighter recovery session to help you bounce back"
+Bad examples (NEVER do this):
+- "Suitable for their compact physique"
+- "At 68kg this workout targets..."
 
 Use British English spelling.
 

@@ -24,7 +24,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { authService, cycleService, injuryService, workoutService } from '../services/api';
+import { authService, cycleService, injuryService, workoutService, aiService } from '../services/api';
 import { calculateCyclePhase, getPhaseColor } from '../utils/cycleHelpers';
 
 /**
@@ -119,6 +119,8 @@ export default function HomeScreen() {
     const [injuryRiskData, setInjuryRiskData] = useState<any>(null);
     const [workoutStats, setWorkoutStats] = useState<any>(null);
     const [nextEvent, setNextEvent] = useState<any>(null);
+    const [aiRecommendation, setAiRecommendation] = useState<any>(null);
+    const [loadingAI, setLoadingAI] = useState(false);
 
     /**
      * Reload dashboard data when screen gains focus.
@@ -199,10 +201,38 @@ export default function HomeScreen() {
                 setNextEvent(events[0]);
             }
 
+        // Fetch AI recommendation
+            await fetchAIRecommendation();
         } catch (error) {
             console.error('Error loading dashboard data:', error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const fetchAIRecommendation = async () => {
+        try {
+            setLoadingAI(true);
+            const plan = await aiService.getCurrentPlan();
+
+            // Find today's workout from the plan
+            const today = new Date();
+            const planStartDate = new Date(plan.created_at);
+            const daysSinceStart = Math.floor((today.getTime() - planStartDate.getTime()) / (1000 * 60 * 60 * 24));
+            const planDay = (daysSinceStart % 28) + 1;
+
+            // Find the workout for today
+            for (const week of plan.plan.weeks) {
+                const todayWorkout = week.days.find((day: any) => day.day_number === planDay);
+                if (todayWorkout) {
+                    setAiRecommendation(todayWorkout);
+                    break;
+                }
+            }
+        } catch (error) {
+            console.log('No AI plan found yet');
+        } finally {
+            setLoadingAI(false);
         }
     };
 
@@ -266,10 +296,36 @@ export default function HomeScreen() {
                     </View>
                 )}
 
-                {/* Next Event / Last Workout / Get Started Card */}
+                {/* Today's Workout / Next Event / Last Workout Card */}
                 <View style={styles.workoutCard}>
-                    {nextEvent ? (
-                        // Show next rugby event if scheduled
+                    {aiRecommendation ? (
+                        // Priority 1: Show AI recommendation if available
+                        <>
+                            <View style={styles.workoutHeader}>
+                                <Text style={styles.workoutTitle}>Today's Workout</Text>
+                                <View style={[styles.aiBadge, { backgroundColor:
+                                        aiRecommendation.intensity === 'high' ? '#EF5350' :
+                                            aiRecommendation.intensity === 'moderate' ? '#FFA726' : '#66BB6A'
+                                }]}>
+                                    <Text style={[styles.aiBadgeText, { color: '#fff' }]}>
+                                        {aiRecommendation.intensity?.toUpperCase() || 'NONE'}
+                                    </Text>
+                                </View>
+                            </View>
+                            <Text style={styles.workoutName}>{aiRecommendation.title}</Text>
+                            {cycleData?.hasData && (
+                                <View style={styles.workoutMeta}>
+                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase, colors) }]}>
+                                        <Text style={styles.phaseBadgeText}>{cycleData.phase} Phase</Text>
+                                    </View>
+                                </View>
+                            )}
+                            <Text style={styles.workoutDescription}>
+                                {aiRecommendation.description}
+                            </Text>
+                        </>
+                    ) : nextEvent ? (
+                        // Priority 2: Show next rugby event if scheduled
                         <>
                             <View style={styles.workoutHeader}>
                                 <Text style={styles.workoutTitle}>Next Rugby Event</Text>
@@ -287,7 +343,7 @@ export default function HomeScreen() {
                             </View>
                         </>
                     ) : workoutStats?.lastWorkout ? (
-                        // Show last workout if no upcoming events
+                        // Priority 3: Show last workout if no upcoming events
                         <>
                             <View style={styles.workoutHeader}>
                                 <Text style={styles.workoutTitle}>Last Workout</Text>
@@ -308,7 +364,7 @@ export default function HomeScreen() {
                             </Text>
                         </>
                     ) : (
-                        // Show get started message if no workouts logged
+                        // Priority 4: Show get started message if no data
                         <>
                             <View style={styles.workoutHeader}>
                                 <Text style={styles.workoutTitle}>Today's Workout</Text>
@@ -603,5 +659,25 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
         color: colors.background,
+    },
+
+    aiTitle: {
+        fontSize: 18,
+        fontWeight: '600',
+        color: '#2E7D32',
+        marginTop: 8,
+    },
+    aiType: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#1B5E20',
+        marginTop: 4,
+        letterSpacing: 1,
+    },
+    aiDescription: {
+        fontSize: 14,
+        color: '#555',
+        marginTop: 8,
+        lineHeight: 20,
     },
 });

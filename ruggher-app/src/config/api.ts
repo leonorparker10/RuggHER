@@ -22,7 +22,7 @@ export const API_ENDPOINTS = {
     GET_LOGGED_DAYS: `${API_BASE_URL}/api/cycle/logged-days`,
 
     // Workouts
-    CREATE_RUN: `${API_BASE_URL}/api/workouts/run`,
+    CREATE_RUN: `${API_BASE_URL}/api/workouts/runs`,
     CREATE_GYM: `${API_BASE_URL}/api/workouts/gym`,
     GET_WORKOUTS: `${API_BASE_URL}/api/workouts`,
     CREATE_RUGBY_EVENT: `${API_BASE_URL}/api/workouts/rugby-event`,

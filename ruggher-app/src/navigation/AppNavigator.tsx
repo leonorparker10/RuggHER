@@ -21,6 +21,7 @@ import LoginScreen from '../screens/LoginScreen';
 import SignupScreen from '../screens/SignupScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import TermsAndConditionsScreen from '../screens/TermsAndConditionsScreen';
+import VerifyEmailScreen from "../screens/VerifyEmailScreen";
 
 // Main Screens
 import EditProfileScreen from '../screens/EditProfileScreen';
@@ -39,6 +40,7 @@ import TabNavigator from './TabNavigator';
 export type AuthStackParamList = {
     Login: undefined;
     Signup: undefined;
+    VerifyEmail: {email: string},
     ForgotPassword: undefined;
     Terms: undefined;
 };
@@ -69,6 +71,7 @@ function AuthNavigator() {
         <AuthStack.Navigator screenOptions={{ headerShown: false }}>
             <AuthStack.Screen name="Login" component={LoginScreen} />
             <AuthStack.Screen name="Signup" component={SignupScreen} />
+            <AuthStack.Screen name="VerifyEmail" component={VerifyEmailScreen} options={{ headerShown: false }} />
             <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
             <AuthStack.Screen name="Terms" component={TermsAndConditionsScreen} />
         </AuthStack.Navigator>

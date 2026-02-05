@@ -254,7 +254,11 @@ export default function EditProfileScreen({ navigation }: any) {
 
                         {/* Dropdown list (visible when open) */}
                         {showPositions && (
-                            <View style={styles.dropdownList}>
+                            <ScrollView
+                                style={styles.dropdownList}
+                                nestedScrollEnabled={true}
+                                showsVerticalScrollIndicator={true}
+                            >
                                 {RUGBY_POSITIONS.map((position) => (
                                     <TouchableOpacity
                                         key={position}
@@ -267,7 +271,7 @@ export default function EditProfileScreen({ navigation }: any) {
                                         <Text style={styles.dropdownItemText}>{position}</Text>
                                     </TouchableOpacity>
                                 ))}
-                            </View>
+                            </ScrollView>
                         )}
                     </View>
                 </View>
@@ -285,7 +289,7 @@ export default function EditProfileScreen({ navigation }: any) {
                     )}
                 </TouchableOpacity>
 
-                <View style={{ height: 40 }} />
+                <View style={{ height: 300 }} />
             </ScrollView>
         </View>
     );

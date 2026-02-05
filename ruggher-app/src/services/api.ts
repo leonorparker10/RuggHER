@@ -30,7 +30,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Backend API base URL (local development server)
-const API_URL = 'http://192.168.0.135:8000';
+const API_URL = 'http://192.168.0.52:8000';
 
 /**
  * Retrieve JWT authentication token from AsyncStorage.
@@ -54,7 +54,7 @@ export const authService = {
    * @returns Registration response with user details
    */
   register: async (email: string, password: string, firstName: string, lastName: string) => {
-    const response = await fetch(`${API_URL}/auth/register`, {
+    const response = await fetch(`${API_URL}/auth/signup`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -70,6 +70,44 @@ export const authService = {
     return response.json();
   },
 
+  signup: async (userData: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    password: string;
+    date_of_birth: string;
+    height: number;
+    weight: number;
+    rugby_position: string;
+  }) => {
+    const response = await fetch(`${API_URL}/auth/signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        email: userData.email,
+        password: userData.password,
+        first_name: userData.first_name,
+        last_name: userData.last_name,
+        date_of_birth: userData.date_of_birth,
+        height: Number(userData.height),
+        weight: Number(userData.weight),
+        rugby_position: userData.rugby_position,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      console.log('Backend error:', error);
+      throw new Error(error.detail || 'Signup failed');
+    }
+
+    const data = await response.json();
+    await AsyncStorage.setItem('token', data.access_token);
+    return data;
+  },
+
   /**
    * Authenticate user and store JWT token.
    * @param email - User email address
@@ -77,7 +115,7 @@ export const authService = {
    * @returns Login response with access_token
    */
   login: async (email: string, password: string) => {
-    const requestBody = { email, password };
+    const requestBody = {email, password};
     console.log('Sending login request:', requestBody);
 
     const response = await fetch(`${API_URL}/auth/login`, {
@@ -123,6 +161,33 @@ export const authService = {
     if (!response.ok) throw new Error('Failed to get user');
     return response.json();
   },
+
+  verifyEmail: async (email: string, code: string) => {
+    const response = await fetch(`${API_URL}/auth/verify-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({email, code}),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Verification failed');
+    }
+    return response.json();
+  },
+
+  resendVerification: async (email: string) => {
+    const response = await fetch(`${API_URL}/auth/resend-verification`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({email}),
+    });
+    if (!response.ok) throw new Error('Failed to resend verification code');
+    return response.json();
+  },
 };
 
 /**
@@ -130,20 +195,21 @@ export const authService = {
  * Manages menstrual cycle tracking, period logging, and cycle settings.
  */
 export const cycleService = {
-  /**
-   * Get user's cycle settings (cycle length and period length).
-   * @returns Cycle settings object
-   */
-  getSettings: async () => {
-    const token = await getToken();
-    const response = await fetch(`${API_URL}/cycle/settings`, {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-      },
-    });
-    if (!response.ok) throw new Error('Failed to get settings');
-    return response.json();
-  },
+    /**
+     * Get user's cycle settings (cycle length and period length).
+     * @returns Cycle settings object
+     */
+    getSettings: async () => {
+      const token = await getToken();
+      const response = await fetch(`${API_URL}/cycle/settings`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+      if (!response.ok) throw new Error('Failed to get settings');
+      return response.json();
+    },
+
 
   /**
    * Update cycle settings.
@@ -329,7 +395,7 @@ export const workoutService = {
    */
   logRun: async (date: string, distance: number, duration: string, notes?: string) => {
     const token = await getToken();
-    const response = await fetch(`${API_URL}/workouts/run`, {
+    const response = await fetch(`${API_URL}/workouts/runs`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -464,13 +530,17 @@ export const workoutService = {
       },
       body: JSON.stringify({
         date,
-        type,
+        rugby_type : type,
         time,
         location,
         opponent,
       }),
     });
-    if (!response.ok) throw new Error('Failed to add rugby event');
+    if (!response.ok) {
+      const error = await response.json();
+      console.error('Backend error response:', JSON.stringify(error, null, 2));
+      throw new Error(error.detail || 'Failed to add rugby event');
+    }
     return response.json();
   },
 
@@ -755,6 +825,79 @@ export const safetyContactsService = {
       },
     });
     if (!response.ok) throw new Error('Failed to delete contact');
+    return response.json();
+  },
+};
+
+export const aiService = {
+  generateWorkoutPlan: async () => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/generate-plan`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) throw new Error('Failed to generate workout plan');
+    return response.json();
+  },
+
+  getCurrentPlan: async () => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/current-plan`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) throw new Error('Failed to get current plan');
+    return response.json();
+  },
+
+  getCycleTips: async (phase: string) => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/cycle-tips?phase=${phase}`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) throw new Error('Failed to get cycle tips');
+    return response.json();
+  },
+
+  markDayUnavailable: async (date: string, reason?: string) => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/mark-unavailable`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ date, reason }),
+    });
+    if (!response.ok) throw new Error('Failed to mark day unavailable');
+    return response.json();
+  },
+
+  removeDayUnavailable: async (date: string) => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/unavailable/${date}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) throw new Error('Failed to remove unavailable day');
+    return response.json();
+  },
+
+  getUnavailableDays: async () => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/unavailable`, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) throw new Error('Failed to get unavailable days');
     return response.json();
   },
 };
