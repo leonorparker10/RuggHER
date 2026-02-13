@@ -6,58 +6,128 @@ genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
 model = genai.GenerativeModel('gemini-2.5-flash')
 
 def generate_4week_workout_plan(
-    user_profile: dict,
-    cycle_phase: str,
-    injury_risk: int,
-    recent_workouts: list,
-    current_injuries: list,
-    unavailable_days: list
+        user_profile: dict,
+        cycle_phase: str,
+        injury_risk: int,
+        recent_workouts: list,
+        current_injuries: list,
+        unavailable_days: list,
+        rugby_events: list = None
 ):
     """
     Generate 4-week personalised workout plan based on individual athlete profile.
     """
-    
-    injuries_text = ', '.join([i['name'] for i in current_injuries]) if current_injuries else 'None'
-    unavailable_dates = [d.strftime('%Y-%m-%d') for d in unavailable_days] if unavailable_days else []
-    
-    age = None
-    if user_profile.get('date_of_birth'):
-        dob = datetime.strptime(user_profile['date_of_birth'], '%Y-%m-%d')
-        age = (datetime.now() - dob).days // 365
-    
-    prompt = f"""Generate a 4-week (28 days) evidence-based workout plan personalised for this specific athlete.
+
+    injuries_text = ', '.join([f"{i['name']} ({i['body_part']})" for i in current_injuries]) if current_injuries else 'None'
+    unavailable_dates = [d.strftime('%Y-%m-%d') if hasattr(d, 'strftime') else str(d) for d in unavailable_days] if unavailable_days else []
+
+    # Process rugby events
+    rugby_events = rugby_events or []
+    rugby_schedule = []
+    for event in rugby_events:
+        event_type = event.get('rugby_type', event.get('type', 'Unknown'))
+        event_date = event.get('date')
+        if event_date:
+            rugby_schedule.append(f"{event_date} - {event_type}")
+
+    age = user_profile.get('age')
+    if not age and user_profile.get('date_of_birth'):
+        try:
+            dob = datetime.strptime(user_profile['date_of_birth'], '%Y-%m-%d')
+            age = (datetime.now() - dob).days // 365
+        except:
+            age = None
+
+    # Analyze recent workout patterns
+    skip_count = sum(1 for w in recent_workouts if w.get('skipped', False))
+    skip_pattern = f"{skip_count} workouts skipped in last 14 days" if skip_count > 0 else "Good adherence"
+
+    # Position-specific requirements
+    position_requirements = {
+        'Centre': 'Speed, agility, powerful acceleration, contact readiness, decision-making under pressure',
+        'Wing': 'Maximum sprint speed, acceleration, high-speed running endurance, finishing skills',
+        'Fullback': 'All-round fitness, high-volume running, positional play, kicking endurance',
+        'Fly-half': 'Agility, core strength for kicking, decision-making endurance, contact preparation',
+        'Scrum-half': 'Explosive speed, core rotation strength, passing endurance, low body position strength',
+        'Prop': 'Maximum strength, scrummaging power, short burst power, static strength',
+        'Hooker': 'Upper body strength, throwing accuracy endurance, core stability, scrummaging power',
+        'Lock': 'Lineout jumping power, endurance strength, aerial dominance, pushing power',
+        'Flanker': 'Work rate, repeated high-intensity efforts, breakdown strength, tackle endurance',
+        'Number 8': 'Ball-carrying power, breakdown strength, linking play endurance, explosive power'
+    }
+
+    position = user_profile.get('rugby_position', user_profile.get('position', 'Unknown'))
+    position_needs = position_requirements.get(position, 'General rugby fitness and position-specific skills')
+
+    # Cycle-specific intensity guidance
+    cycle_intensity_guide = {
+        'Menstrual': 'REDUCE intensity to 60-75% of max. Prioritize technique, mobility, light skills. Avoid heavy lifting.',
+        'Follicular': 'OPTIMAL for high intensity! 85-100% efforts. Best time for strength gains and speed work.',
+        'Ovulation': 'PEAK PERFORMANCE window! 90-100% max efforts. Schedule hardest sessions here.',
+        'Luteal': 'MODERATE intensity 70-85%. Focus on endurance and technique. Extend recovery between hard sessions.',
+        'Not tracked': 'Use moderate intensity 75-85% as default with adequate recovery.'
+    }
+
+    intensity_instruction = cycle_intensity_guide.get(cycle_phase, cycle_intensity_guide['Not tracked'])
+
+    prompt = f"""Generate a 4-week (28 days) rugby-specific workout plan for this female athlete.
 
 ATHLETE PROFILE:
 - Age: {age or 'Unknown'} years
 - Height: {user_profile.get('height', 'Unknown')}cm
-- Weight: {user_profile.get('weight', 'Unknown')}kg
-- Rugby Position: {user_profile.get('rugby_position', 'Unknown')}
-- Name: {user_profile.get('first_name', '')}
+- Weight: {user_profile.get('weight', 'Unknown')}kg  
+- Rugby Position: {position}
+- Position Requirements: {position_needs}
 
-CURRENT STATUS:
-- Cycle Phase: {cycle_phase or 'Not tracked'}
-- Injury Risk: {injury_risk}%
+CURRENT MENSTRUAL CYCLE STATUS:
+- Phase: {cycle_phase or 'Not tracked'}
+- INTENSITY GUIDANCE: {intensity_instruction}
+
+INJURY & RISK STATUS:
+- Injury Risk: {injury_risk}% (HIGH >66% = rest/mobility only, MODERATE 34-66% = reduced load, LOW <34% = normal training)
 - Active Injuries: {injuries_text}
-- Recent Training: {len(recent_workouts)} workouts in last 7 days
+- If injured: COMPLETELY AVOID exercises loading {', '.join([i['body_part'] for i in current_injuries])} if injuries exist
+
+CONSTRAINTS & FIXED SCHEDULE:
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
+- Rugby Schedule (FIXED - plan around these): {', '.join(rugby_schedule) if rugby_schedule else 'No matches/training scheduled'}
+- Recent Pattern: {skip_pattern}
 
-PERSONALISATION FACTORS (use these ONLY to internally calculate loads — do NOT mention any of these in output text):
+RUGBY EVENT SCHEDULING RULES:
+1. If Match scheduled: Schedule REST day before match, ACTIVE RECOVERY day after
+2. If Rugby Training scheduled: Treat as MODERATE intensity session, avoid heavy gym same day  
+3. Week before match: Taper intensity to 70-80%, increase speed work
+4. After match: 48hrs before next high-intensity session
 
-Age {age or '?'} years:
-- Use to calculate appropriate recovery and intensity
+WEEKLY STRUCTURE REQUIREMENTS:
+- 2-3 GYM sessions (strength/power focused on position needs)
+- 2-3 RUN sessions (mix of speed work and conditioning)
+- 1-2 SKILLS sessions (position-specific drills)
+- 1-2 ACTIVE RECOVERY or REST days
+- Adjust based on cycle phase intensity guidance above
 
-Height {user_profile.get('height', '?')}cm / Weight {user_profile.get('weight', '?')}kg:
-- Use ONLY to internally scale weights and distances. Never mention in descriptions.
+POSITION-SPECIFIC FOCUS ({position}):
+For Centre specifically emphasize:
+- Explosive acceleration drills (0-20m sprints)
+- Change of direction agility (L-drills, shuttle runs, weave runs)
+- Contact preparation (core strength, plyometric work)
+- Anaerobic capacity for repeated sprints
+- Upper body power for hand-offs and fends
 
-Position {user_profile.get('rugby_position', 'Unknown')}:
-- Physical demands (forwards need strength/power, backs need speed/agility)
-- Position-specific skills and conditioning
+AGE CONSIDERATIONS ({age or '?'} years):
+- Recovery days needed between high-intensity sessions
+- Appropriate training volumes
 
-SCIENTIFIC CONTEXT:
-- Menstrual Phase: Low oestrogen/progesterone, higher perceived exertion, focus on recovery and technique
-- Follicular Phase: Rising oestrogen, improved recovery, best for strength and high-intensity training
-- Ovulation: Peak oestrogen, highest power output, optimal for max effort sessions
-- Luteal Phase: High progesterone, slower recovery, focus on endurance and moderate intensity
+HEIGHT/WEIGHT SCALING ({user_profile.get('height', '?')}cm / {user_profile.get('weight', '?')}kg):
+- Use ONLY internally to calculate weights/distances
+- NEVER mention height/weight/body stats in descriptions
+
+LANGUAGE REQUIREMENTS:
+- Write ALL descriptions in second person (you/your), NEVER third person (they/their/the athlete)
+- Be supportive and motivating
+- Explain WHY each workout matters for rugby performance
+- Example GOOD: "This session builds your explosive power for breaking tackles"
+- Example BAD: "This session is suitable for their body type" or "At 68kg this targets..."
 
 Generate plan as JSON:
 
@@ -69,42 +139,29 @@ Generate plan as JSON:
         {{
           "day_number": 1,
           "workout_type": "run/gym/skills/active_recovery/rest",
-          "title": "Short title",
-          "description": "Why this workout, written in second person (you/your). Do NOT mention height, weight or body stats.",
-          "intensity": "low/moderate/high",
-          "details": "Specific exercises with weights/distances appropriate for their stats"
+          "title": "Short motivating title",
+          "description": "Why this workout in second person, connected to rugby performance",
+          "intensity": "low/moderate/high (following cycle phase guidance)",
+          "details": "Specific exercises/drills with sets/reps/weights scaled for their stats"
         }},
         ... 7 days total
       ]
     }},
     ... 4 weeks total
   ],
-  "overall_focus": "Main training goal personalised for this athlete"
+  "overall_focus": "Main training goal for this specific athlete and their position"
 }}
 
-REQUIREMENTS:
-1. AGE: Adjust recovery days and training intensity appropriately
-2. HEIGHT/WEIGHT: Use these ONLY internally to calculate appropriate weights, distances and loads. Do NOT mention height, weight or body measurements anywhere in the output.
-3. POSITION: Prioritise position-specific physical requirements
-4. LANGUAGE: Write all descriptions in second person (you/your). Never use "they/their/the athlete". Example: "This session builds your anaerobic capacity" not "This session builds their anaerobic capacity"
-5. CYCLE PHASE: Adjust intensity based on hormonal profile
-6. INJURY RISK {injury_risk}%: HIGH (>66%)=rest/mobility, MODERATE (34-66%)=reduced load, LOW (<34%)=normal training
-7. ACTIVE INJURIES: Avoid movements that load injured structures
-8. UNAVAILABLE DAYS: Schedule rest or light recovery
-9. PROGRESSIVE OVERLOAD: Increase volume/intensity across 4 weeks
-10. BALANCE: 3-4 hard sessions, 2-3 moderate, 2 rest/recovery per week
-11. SPECIFICITY: Every workout should make sense for this rugby position and cycle phase
+CRITICAL: Make this plan SPECIFIC to:
+1. Their menstrual cycle phase (following intensity guidance exactly)
+2. Their rugby position needs (Centre = speed/agility/contact)
+3. Scheduled rugby events (plan around matches/training)
+4. Their injury status (avoid loading injured areas)
+5. Their recent patterns (adapt if skipping workouts)
 
-Examples of good descriptions:
-- "This session focuses on explosive power for your position"
-- "A lighter recovery session to help you bounce back"
-Bad examples (NEVER do this):
-- "Suitable for their compact physique"
-- "At 68kg this workout targets..."
+Use British English spelling throughout.
 
-Use British English spelling.
-
-Respond ONLY with valid JSON."""
+Respond ONLY with valid JSON, no other text."""
 
     try:
         response = model.generate_content(prompt)
@@ -120,31 +177,35 @@ Respond ONLY with valid JSON."""
 
 
 def adapt_workout_plan(
-    existing_plan: dict,
-    user_profile: dict,
-    new_cycle_phase: str,
-    new_injury_risk: int,
-    new_injuries: list,
-    new_unavailable_days: list
+        existing_plan: dict,
+        user_profile: dict,
+        new_cycle_phase: str,
+        new_injury_risk: int,
+        new_injuries: list,
+        new_unavailable_days: list,
+        rugby_events: list = None
 ):
     """
     Adapt existing plan based on changed physiological status.
     """
-    
-    injuries_text = ', '.join([i['name'] for i in new_injuries]) if new_injuries else 'None'
-    unavailable_dates = [d.strftime('%Y-%m-%d') for d in new_unavailable_days] if new_unavailable_days else []
-    
-    age = None
-    if user_profile.get('date_of_birth'):
-        dob = datetime.strptime(user_profile['date_of_birth'], '%Y-%m-%d')
-        age = (datetime.now() - dob).days // 365
-    
-    prompt = f"""Adapt this workout plan based on changed physiological status whilst maintaining personalisation.
 
-ATHLETE PROFILE:
-- Age: {age or 'Unknown'} years
-- Height: {user_profile.get('height', 'Unknown')}cm, Weight: {user_profile.get('weight', 'Unknown')}kg
-- Position: {user_profile.get('rugby_position', 'Unknown')}
+    injuries_text = ', '.join([f"{i['name']} ({i['body_part']})" for i in new_injuries]) if new_injuries else 'None'
+    unavailable_dates = [d.strftime('%Y-%m-%d') if hasattr(d, 'strftime') else str(d) for d in new_unavailable_days] if new_unavailable_days else []
+
+    rugby_events = rugby_events or []
+    rugby_schedule = []
+    for event in rugby_events:
+        event_type = event.get('rugby_type', event.get('type', 'Unknown'))
+        event_date = event.get('date')
+        if event_date:
+            rugby_schedule.append(f"{event_date} - {event_type}")
+
+    age = user_profile.get('age')
+    position = user_profile.get('rugby_position', user_profile.get('position', 'Unknown'))
+
+    prompt = f"""Adapt this workout plan based on changed status whilst maintaining specificity.
+
+ATHLETE: {age or '?'}y, {position}
 
 ORIGINAL PLAN:
 {existing_plan}
@@ -154,10 +215,16 @@ CHANGED STATUS:
 - Injury Risk: {new_injury_risk}%
 - Active Injuries: {injuries_text}
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
+- Rugby Schedule: {', '.join(rugby_schedule) if rugby_schedule else 'No events'}
 
-Modify the plan whilst keeping it personalised to this athlete's age, body composition, and position requirements.
+ADAPTATION RULES:
+1. Adjust intensity for new cycle phase (Menstrual=60-75%, Follicular=85-100%, Ovulation=90-100%, Luteal=70-85%)
+2. Work around rugby events (rest before matches, recovery after)
+3. Avoid exercises loading injured body parts
+4. Reschedule workouts around unavailable days
+5. Keep position-specific focus for {position}
 
-Return updated plan in same JSON format.
+Return updated plan in same JSON format, maintaining second-person language (you/your).
 
 Use British English spelling.
 
@@ -177,24 +244,24 @@ def generate_cycle_tips(phase: str):
     """
     Generate evidence-based information about cycle phase effects on training.
     """
-    
-    prompt = f"""Provide evidence-based information about the {phase} phase of the menstrual cycle and its effects on female athletic performance.
+
+    prompt = f"""Provide evidence-based information about the {phase} phase for female rugby players.
 
 Include research on:
 - Hormonal changes (oestrogen, progesterone levels)
 - Physiological effects (body temperature, substrate utilisation, recovery capacity)
-- Performance implications based on sports science literature
+- Rugby performance implications
 - Practical training recommendations
 
 Generate as JSON:
 
 {{
   "what's_happening": "2-3 sentences on hormonal and physiological changes",
-  "training_advice": "Evidence-based training recommendations for this phase",
+  "training_advice": "Evidence-based rugby training recommendations for this phase",
   "recovery_tips": "How recovery capacity changes and practical strategies"
 }}
 
-Base responses on sports science research, not general advice.
+Base responses on sports science research.
 
 Use British English spelling.
 
@@ -218,14 +285,14 @@ def generate_skip_message(workout_type: str, cycle_phase: str, reason: str = "sk
     """
     Generate supportive message when workout is skipped.
     """
-    
+
     prompt = f"""Generate a brief supportive message (2-3 sentences) for a female rugby player who skipped a {workout_type} workout.
 
 Context:
 - Cycle phase: {cycle_phase}
 - Reason: {reason}
 
-Acknowledge the skip positively and suggest how to proceed based on training principles.
+Acknowledge the skip positively, relate it to recovery needs in rugby, suggest how to proceed.
 
 Use British English spelling.
 

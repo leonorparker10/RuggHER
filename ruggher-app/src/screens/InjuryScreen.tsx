@@ -510,7 +510,18 @@ export default function InjuryScreen() {
                 notes
             );
 
-            Alert.alert('Success', 'Injury logged. Your AI training plan will adapt accordingly.');
+            // Trigger AI plan regeneration for injury adaptation
+            try {
+                const result = await aiService.regeneratePlan();
+                if (result.regenerated) {
+                    Alert.alert('Plan Adapted', `Your workout plan has been modified to work around your ${bodyPart} injury.`);
+                } else {
+                    Alert.alert('Success', 'Injury logged. Your AI training plan will adapt accordingly.');
+                }
+            } catch (error) {
+                console.log('AI regeneration check completed');
+                Alert.alert('Success', 'Injury logged. Your AI training plan will adapt accordingly.');
+            }
 
             // Reset form
             setInjuryName('');

@@ -469,6 +469,19 @@ export default function WorkoutScreen() {
         console.error('Error details:', error.response?.data || error.message);
         Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
     }
+        await workoutService.addRugbyEvent(dateStr, eventType, time, location, opponent);
+
+        // Trigger AI plan regeneration
+        try {
+            const result = await aiService.regeneratePlan();
+            if (result.regenerated) {
+                Alert.alert('Plan Adapted', `Your workout plan has been updated to work around your ${eventType.toLowerCase()}.`);
+            }
+        } catch (error) {
+            console.log('AI regeneration check completed');
+        }
+
+        Alert.alert('Success', 'Rugby event added');
     };
 
     /**

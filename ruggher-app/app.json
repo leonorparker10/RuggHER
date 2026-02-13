@@ -8,16 +8,16 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/logo.png",
+      "image": "./assets/loading.png",
       "resizeMode": "contain",
-      "backgroundColor": "#8FA591"
+      "backgroundColor": "#F5F5F5"
     },
     "ios": {
       "supportsTablet": true,
       "splash": {
-        "image": "./assets/logo.png",
+        "image": "./assets/loading.png",
         "resizeMode": "contain",
-        "backgroundColor": "#8FA591"
+        "backgroundColor": "#F5F5F5"
       },
       "bundleIdentifier": "com.leonorparker.ruggherapp",
       "infoPlist": {
@@ -27,12 +27,12 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
-        "backgroundColor": "#8FA591"
+        "backgroundColor": "#F5F5F5"
       },
       "splash": {
-        "image": "./assets/logo.png",
+        "image": "./assets/loading.png",
         "resizeMode": "contain",
-        "backgroundColor": "#8FA591"
+        "backgroundColor": "#F5F5F5"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false

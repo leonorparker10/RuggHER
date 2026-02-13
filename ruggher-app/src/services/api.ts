@@ -30,7 +30,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Backend API base URL (local development server)
-const API_URL = 'http://192.168.0.52:8000';
+const API_URL = 'http://172.20.10.3:8000';
 
 /**
  * Retrieve JWT authentication token from AsyncStorage.
@@ -830,15 +830,15 @@ export const safetyContactsService = {
 };
 
 export const aiService = {
-  generateWorkoutPlan: async () => {
+  regeneratePlan: async () => {
     const token = await getToken();
-    const response = await fetch(`${API_URL}/ai/generate-plan`, {
+    const response = await fetch(`${API_URL}/ai/regenerate-plan`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
       },
     });
-    if (!response.ok) throw new Error('Failed to generate workout plan');
+    if (!response.ok) throw new Error('Failed to regenerate plan');
     return response.json();
   },
 
