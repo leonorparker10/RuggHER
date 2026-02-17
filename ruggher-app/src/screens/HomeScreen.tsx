@@ -315,7 +315,7 @@ export default function HomeScreen() {
                             <Text style={styles.workoutName}>{aiRecommendation.title}</Text>
                             {cycleData?.hasData && (
                                 <View style={styles.workoutMeta}>
-                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase, colors) }]}>
+                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase) }]}>
                                         <Text style={styles.phaseBadgeText}>{cycleData.phase} Phase</Text>
                                     </View>
                                 </View>
@@ -348,7 +348,7 @@ export default function HomeScreen() {
                             <View style={styles.workoutHeader}>
                                 <Text style={styles.workoutTitle}>Last Workout</Text>
                                 {cycleData?.hasData && (
-                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase, colors) }]}>
+                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase) }]}>
                                         <Text style={styles.phaseBadgeText}>{cycleData.phase}</Text>
                                     </View>
                                 )}
@@ -375,7 +375,7 @@ export default function HomeScreen() {
                             <Text style={styles.workoutName}>Get Started</Text>
                             {cycleData?.hasData && (
                                 <View style={styles.workoutMeta}>
-                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase, colors) }]}>
+                                    <View style={[styles.phaseBadge, { backgroundColor: getPhaseColor(cycleData.phase) }]}>
                                         <Text style={styles.phaseBadgeText}>{cycleData.phase} Phase</Text>
                                     </View>
                                 </View>
@@ -410,7 +410,7 @@ export default function HomeScreen() {
                             onPress={() => navigation.navigate('Cycle' as never)}
                         >
                             <Text style={styles.metricTitle}>Cycle Phase</Text>
-                            <Text style={[styles.metricValue, { color: getPhaseColor(cycleData.phase, colors), fontSize: 20 }]}>
+                            <Text style={[styles.metricValue, { color: getPhaseColor(cycleData.phase), fontSize: 20 }]}>
                                 {cycleData.phase}
                             </Text>
                             <Text style={styles.metricPlaceholder}>Day {cycleData.day} of {cycleData.cycleLength}</Text>

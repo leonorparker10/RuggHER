@@ -44,6 +44,19 @@ class VerifyEmailRequest(BaseModel):
 class ResendVerificationRequest(BaseModel):
     email: str
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class VerifyResetCodeRequest(BaseModel):
+    email: str
+    code: str
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    code: str
+    new_password: str
 
 def validate_password(password: str) -> None:
     """Validate password meets security requirements"""
@@ -102,7 +115,40 @@ The RuggHER Team
     except Exception as e:
         print(f"❌ Failed to send email: {e}")
 
+def send_reset_email(email: str, code: str):
+    """Send password reset code to user"""
+    try:
+        msg = MIMEMultipart()
+        msg['From'] = SMTP_USERNAME
+        msg['To'] = email
+        msg['Subject'] = "RuggHER - Password Reset Code"
 
+        body = f"""
+You requested a password reset for your RuggHER account.
+
+Your reset code is: {code}
+
+Enter this code in the app to reset your password.
+
+This code will expire in 1 hour.
+
+If you didn't request this, please ignore this email. Your password will remain unchanged.
+
+Best regards,
+The RuggHER Team
+        """
+
+        msg.attach(MIMEText(body, 'plain'))
+
+        server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
+        server.starttls()
+        server.login(SMTP_USERNAME, SMTP_PASSWORD)
+        server.send_message(msg)
+        server.quit()
+
+        print(f"✅ Reset email sent to {email}")
+    except Exception as e:
+        print(f"❌ Failed to send reset email: {e}")
 def hash_password(password: str) -> str:
     """Hash a password using bcrypt"""
     password_bytes = password.encode('utf-8')
@@ -371,13 +417,74 @@ def get_current_user(
 
 
 @router.post("/forgot-password")
-def forgot_password(email: str, db: Session = Depends(get_db)):
-    """Password reset endpoint (stub)"""
-    user = db.query(User).filter(User.email == email).first()
+def forgot_password(request: ForgotPasswordRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Send password reset code to user's email"""
+    user = db.query(User).filter(User.email == request.email).first()
+
+    # Always return success to prevent email enumeration
+    if not user:
+        return {
+            "success": True,
+            "message": "If that email exists, a reset code has been sent"
+        }
+
+    # Generate 6-digit reset code
+    reset_code = str(secrets.randbelow(900000) + 100000)
+    user.verification_token = reset_code
+    user.verification_token_expires = datetime.utcnow() + timedelta(hours=1)
+    db.commit()
+
+    # Send reset email in background
+    background_tasks.add_task(send_reset_email, request.email, reset_code)
+
     return {
         "success": True,
         "message": "If that email exists, a reset code has been sent"
     }
+
+
+@router.post("/verify-reset-code")
+def verify_reset_code(request: VerifyResetCodeRequest, db: Session = Depends(get_db)):
+    """Verify the password reset code"""
+    user = db.query(User).filter(User.email == request.email).first()
+
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid email or code")
+
+    if not user.verification_token or user.verification_token != request.code:
+        raise HTTPException(status_code=400, detail="Invalid reset code")
+
+    if user.verification_token_expires < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Reset code has expired")
+
+    return {"success": True, "message": "Code verified"}
+
+
+@router.post("/reset-password")
+def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Reset password using verified code"""
+    user = db.query(User).filter(User.email == request.email).first()
+
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid request")
+
+    # Verify code again for security
+    if not user.verification_token or user.verification_token != request.code:
+        raise HTTPException(status_code=400, detail="Invalid reset code")
+
+    if user.verification_token_expires < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Reset code has expired")
+
+    # Validate new password
+    validate_password(request.new_password)
+
+    # Update password and clear reset token
+    user.hashed_password = hash_password(request.new_password)
+    user.verification_token = None
+    user.verification_token_expires = None
+    db.commit()
+
+    return {"success": True, "message": "Password reset successfully"}
 
 
 @router.post("/change-password")

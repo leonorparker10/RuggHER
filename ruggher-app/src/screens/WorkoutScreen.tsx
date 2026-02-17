@@ -46,6 +46,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { workoutService, cycleService, aiService  } from '../services/api';
+import { calculateCyclePhasesForRange } from '../utils/cycleHelpers';
 import { useFocusEffect } from '@react-navigation/native';
 
 type Workout = {
@@ -177,7 +178,7 @@ export default function WorkoutScreen() {
             ]);
             setUnavailableDays(unavailableDaysData);
             // Calculate cycle phases for all dates in week
-            const cyclePhases = calculateCyclePhases(loggedDays, settings);
+            const cyclePhases = calculateCyclePhasesForRange(loggedDays, settings);
 
             // Build week data structure (Monday-Sunday)
             const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -249,80 +250,7 @@ export default function WorkoutScreen() {
 
 
 
-    /**
-     * Calculate cycle phases for all dates based on logged period days.
-     * Uses settings for cycle_length and period_length — scales to any values.
-     * Phase boundaries match backend logic exactly:
-     * - Menstrual: days 1 to period_length
-     * - Follicular: period_length+1 to cycleLength-16
-     * - Ovulation: cycleLength-15 to cycleLength-13 (always ~14 days before next period)
-     * - Luteal: cycleLength-12 to cycleLength
-     *
-     * @returns Object mapping date strings to {phase, phaseColor}
-     */
-    const calculateCyclePhases = (loggedDays: any[], settings: any) => {
-        const phases: any = {};
 
-        if (loggedDays.length === 0) {
-            return phases;
-        }
-
-        const cycleLength = settings.cycle_length;
-        const periodLength = settings.period_length;
-
-        // Format logged days as Date objects, sorted newest first
-        const formattedDays = loggedDays.map((day: any) => {
-            const [year, month, dayNum] = day.date.split('-');
-            return new Date(year, parseInt(month) - 1, parseInt(dayNum));
-        }).sort((a, b) => b.getTime() - a.getTime());
-
-        // Find the START of the most recent period by walking back through consecutive days
-        let periodStart = formattedDays[0];
-        for (let i = 0; i < formattedDays.length - 1; i++) {
-            const daysBetween = Math.floor((formattedDays[i].getTime() - formattedDays[i + 1].getTime()) / (1000 * 60 * 60 * 24));
-            if (daysBetween === 1) {
-                periodStart = formattedDays[i + 1];
-            } else {
-                break;
-            }
-        }
-
-        // Phase boundaries — matches backend exactly, scales with any cycle/period length
-        // Ovulation is always ~14 days before end of cycle
-        const follicularEnd = cycleLength - 14 - 2;
-        const ovulationEnd = cycleLength - 14 + 1;
-
-        // Generate phases for all dates (±30 days from period start)
-        for (let i = -30; i < 60; i++) {
-            const date = new Date(periodStart);
-            date.setDate(date.getDate() + i);
-            const dateStr = date.toISOString().split('T')[0];
-
-            // Day in cycle (1-based), wraps correctly for any cycle length
-            const currentDay = ((i % cycleLength) + cycleLength) % cycleLength + 1;
-
-            let phase = '';
-            let phaseColor = '';
-
-            if (currentDay <= periodLength) {
-                phase = 'Menstrual';
-                phaseColor = colors.menstrual;
-            } else if (currentDay <= follicularEnd) {
-                phase = 'Follicular';
-                phaseColor = colors.follicular;
-            } else if (currentDay <= ovulationEnd) {
-                phase = 'Ovulation';
-                phaseColor = colors.ovulation;
-            } else {
-                phase = 'Luteal';
-                phaseColor = colors.luteal;
-            }
-
-            phases[dateStr] = { phase, phaseColor };
-        }
-
-        return phases;
-    };
 
     /**
      * Format week range as "Mon DD - Mon DD".
@@ -469,19 +397,7 @@ export default function WorkoutScreen() {
         console.error('Error details:', error.response?.data || error.message);
         Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
     }
-        await workoutService.addRugbyEvent(dateStr, eventType, time, location, opponent);
 
-        // Trigger AI plan regeneration
-        try {
-            const result = await aiService.regeneratePlan();
-            if (result.regenerated) {
-                Alert.alert('Plan Adapted', `Your workout plan has been updated to work around your ${eventType.toLowerCase()}.`);
-            }
-        } catch (error) {
-            console.log('AI regeneration check completed');
-        }
-
-        Alert.alert('Success', 'Rugby event added');
     };
 
     /**

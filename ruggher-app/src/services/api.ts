@@ -30,7 +30,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Backend API base URL (local development server)
-const API_URL = 'http://172.20.10.3:8000';
+const API_URL = 'http://192.168.0.52:8000';
 
 /**
  * Retrieve JWT authentication token from AsyncStorage.
@@ -186,6 +186,51 @@ export const authService = {
       body: JSON.stringify({email}),
     });
     if (!response.ok) throw new Error('Failed to resend verification code');
+    return response.json();
+  },
+
+  forgotPassword: async (email: string) => {
+    const response = await fetch(`${API_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to send reset code');
+    }
+    return response.json();
+  },
+
+  verifyResetCode: async (email: string, code: string) => {
+    const response = await fetch(`${API_URL}/auth/verify-reset-code`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, code }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Invalid reset code');
+    }
+    return response.json();
+  },
+
+  resetPassword: async (email: string, code: string, newPassword: string) => {
+    const response = await fetch(`${API_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, code, new_password: newPassword }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to reset password');
+    }
     return response.json();
   },
 };

@@ -4,18 +4,18 @@
     "slug": "ruggher-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/logo.png",
+    "icon": "./assets/ruggher-logo.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/loading.png",
+      "image": "./assets/ruggher-loading.png",
       "resizeMode": "contain",
       "backgroundColor": "#F5F5F5"
     },
     "ios": {
       "supportsTablet": true,
       "splash": {
-        "image": "./assets/loading.png",
+        "image": "./assets/ruggher-loading.png",
         "resizeMode": "contain",
         "backgroundColor": "#F5F5F5"
       },
@@ -26,11 +26,11 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logo.png",
+        "foregroundImage": "./assets/ruggher-logo.png",
         "backgroundColor": "#F5F5F5"
       },
       "splash": {
-        "image": "./assets/loading.png",
+        "image": "./assets/ruggher-loading.png",
         "resizeMode": "contain",
         "backgroundColor": "#F5F5F5"
       },
@@ -38,12 +38,15 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/logo.png"
+      "favicon": "./assets/ruggher-logo.png"
     },
     "extra": {
       "eas": {
         "projectId": "a1c42ebf-e0bd-4b06-a421-84e29ce0c308"
       }
-    }
+    },
+    "plugins": [
+      "react-native-health"
+    ]
   }
 }

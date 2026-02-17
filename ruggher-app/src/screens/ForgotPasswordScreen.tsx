@@ -33,6 +33,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
+import { authService } from '../services/api';
 
 type Props = {
     navigation: any;
@@ -63,7 +64,6 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
             return;
         }
 
-        // Email format validation
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) {
             Alert.alert('Error', 'Please enter a valid email');
@@ -73,16 +73,11 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
         setLoading(true);
 
         try {
-            // TODO: Call API to send reset code
-            // await api.post('/auth/forgot-password', { email });
-
-            // Simulate API call
-            await new Promise(resolve => setTimeout(resolve, 1000));
-
-            Alert.alert('Success', 'Reset code sent to your email');
+            await authService.forgotPassword(email);
+            Alert.alert('Success', 'If that email exists, a reset code has been sent');
             setStep('code');
-        } catch (error) {
-            Alert.alert('Error', 'Failed to send reset code. Please try again.');
+        } catch (error: any) {
+            Alert.alert('Error', error.message || 'Failed to send reset code');
         } finally {
             setLoading(false);
         }
@@ -106,14 +101,10 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
         setLoading(true);
 
         try {
-            // TODO: Call API to verify code
-            // await api.post('/auth/verify-reset-code', { email, code });
-
-            await new Promise(resolve => setTimeout(resolve, 1000));
-
+            await authService.verifyResetCode(email, code);
             setStep('password');
-        } catch (error) {
-            Alert.alert('Error', 'Invalid code. Please try again.');
+        } catch (error: any) {
+            Alert.alert('Error', error.message || 'Invalid code. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -129,11 +120,6 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
             return;
         }
 
-        if (newPassword.length < 8) {
-            Alert.alert('Error', 'Password must be at least 8 characters');
-            return;
-        }
-
         if (newPassword !== confirmPassword) {
             Alert.alert('Error', 'Passwords do not match');
             return;
@@ -142,23 +128,14 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
         setLoading(true);
 
         try {
-            // TODO: Call API to reset password
-            // await api.post('/auth/reset-password', { email, code, newPassword });
-
-            await new Promise(resolve => setTimeout(resolve, 1000));
-
+            await authService.resetPassword(email, code, newPassword);
             Alert.alert(
                 'Success',
                 'Password reset successfully',
-                [
-                    {
-                        text: 'OK',
-                        onPress: () => navigation.navigate('Login'),
-                    },
-                ]
+                [{ text: 'OK', onPress: () => navigation.navigate('Login') }]
             );
-        } catch (error) {
-            Alert.alert('Error', 'Failed to reset password. Please try again.');
+        } catch (error: any) {
+            Alert.alert('Error', error.message || 'Failed to reset password');
         } finally {
             setLoading(false);
         }
@@ -170,11 +147,10 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
     const handleResendCode = async () => {
         setLoading(true);
         try {
-            // TODO: Call API to resend code
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            Alert.alert('Success', 'Code resent to your email');
-        } catch (error) {
-            Alert.alert('Error', 'Failed to resend code');
+            await authService.forgotPassword(email);
+            Alert.alert('Success', 'New code sent to your email');
+        } catch (error: any) {
+            Alert.alert('Error', error.message || 'Failed to resend code');
         } finally {
             setLoading(false);
         }

@@ -31,7 +31,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { cycleService } from '../services/api';
-import { calculateCyclePhase, calculateActualPeriodLength, getPhaseColor } from '../utils/cycleHelpers';
+import { findLastPeriodStart, calculateActualPeriodLength, getPhaseForDay, getPhaseColor, getPhaseInfo } from '../utils/cycleHelpers';
 
 type Props = {
     navigation: any;
@@ -203,29 +203,15 @@ export default function CycleScreen({ navigation }: Props) {
         return day;
     }, [lastPeriodStart, cycleLength, refreshKey, hasLoggedPeriod]);
 
-    /**
-     * Determine cycle phase based on cycle day.
-     * Uses scientific formula: Ovulation occurs ~14 days before next period.
-     */
-    const getCurrentPhase = (day: number) => {
-        // Use actual logged period length for current phase
-        if (day >= 1 && day <= actualPeriodLength) return 'Menstrual';
 
-        // Scientific formula: Ovulation ~14 days before next period
-        const ovulationDay = cycleLength - 14;
-        const ovulationStart = ovulationDay - 1;
-        const ovulationEnd = ovulationDay + 1;
-
-        if (day >= ovulationStart && day <= ovulationEnd) return 'Ovulation';
-        if (day > ovulationEnd) return 'Luteal';
-
-        return 'Follicular';
-    };
 
     const currentPhase = useMemo(() => {
-        const phase = getCurrentPhase(currentDay);
-        return phase;
+        return getPhaseForDay(currentDay, cycleLength, actualPeriodLength);
     }, [currentDay, actualPeriodLength, cycleLength, refreshKey]);
+
+    const phaseInfo = useMemo(() => {
+        return getPhaseInfo(currentPhase);
+    }, [currentPhase]);
 
     /**
      * Calculate start days for each phase.
@@ -503,7 +489,7 @@ export default function CycleScreen({ navigation }: Props) {
                     </TouchableOpacity>
 
                     <View style={styles.circleContainer}>
-                        <View style={[styles.solidCircle, { backgroundColor: getPhaseColor(currentPhase, colors) }]} />
+                        <View style={[styles.solidCircle, { backgroundColor: getPhaseColor(currentPhase) }]} />
                         <View style={styles.circleInner}>
                             <Text style={styles.dayNumber}>Day {currentDay}</Text>
                             <Text style={styles.daySubtext}>of {cycleLength}</Text>
@@ -547,24 +533,22 @@ export default function CycleScreen({ navigation }: Props) {
                     <View style={styles.phaseHeader}>
                         <Text style={styles.cardTitle}>{currentPhase} Phase</Text>
                         <View style={styles.energyBadge}>
-                            <Text style={styles.energyBadgeText}>High Energy</Text>
+                            <Text style={styles.energyBadgeText}>{phaseInfo.energy}</Text>
                         </View>
                     </View>
 
                     <Text style={styles.sectionTitle}>What to expect:</Text>
                     <View style={styles.bulletList}>
-                        <Text style={styles.bulletItem}>✓ Increased energy and stamina</Text>
-                        <Text style={styles.bulletItem}>✓ Better mood and motivation</Text>
-                        <Text style={styles.bulletItem}>✓ Improved strength capacity</Text>
-                        <Text style={styles.bulletItem}>✓ Enhanced recovery</Text>
+                        {phaseInfo.expectations.map((item, index) => (
+                            <Text key={index} style={styles.bulletItem}>✓ {item}</Text>
+                        ))}
                     </View>
 
                     <Text style={styles.sectionTitle}>Training recommendations:</Text>
                     <View style={styles.bulletList}>
-                        <Text style={styles.bulletItem}>• Focus on high-intensity workouts</Text>
-                        <Text style={styles.bulletItem}>• Ideal time for strength training</Text>
-                        <Text style={styles.bulletItem}>• Push for personal records</Text>
-                        <Text style={styles.bulletItem}>• Increase training volume</Text>
+                        {phaseInfo.recommendations.map((item, index) => (
+                            <Text key={index} style={styles.bulletItem}>• {item}</Text>
+                        ))}
                     </View>
                 </View>
 
