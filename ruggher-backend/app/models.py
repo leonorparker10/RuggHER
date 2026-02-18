@@ -114,10 +114,14 @@ class Workout(Base):
     time = Column(String, nullable=True)  # HH:MM format
     location = Column(String, nullable=True)  # Venue name
     opponent = Column(String, nullable=True)  # For matches only
+    duration_minutes = Column(Integer, nullable=True)  # Training duration in minutes
+    warmup_time = Column(String, nullable=True)  # Match warm-up time HH:MM
+    kickoff_time = Column(String, nullable=True)  # Match kick-off time HH:MM
 
     # Universal fields (all workout types)
     notes = Column(Text, nullable=True)  # User notes or AI recommendations
     completed = Column(Boolean, default=False)  # True = done, False = scheduled/skipped
+    is_skipped = Column(Boolean, default=False)  # True if user skipped this workout
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="workouts")
@@ -178,6 +182,7 @@ class UnavailableDay(Base):
     user_id = Column(Integer, ForeignKey("users.id"))
     date = Column(Date)
     reason = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="unavailable_days")
 

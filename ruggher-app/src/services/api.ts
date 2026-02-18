@@ -565,7 +565,7 @@ export const workoutService = {
    * @param opponent - Optional opponent (required for matches)
    * @returns Created rugby event
    */
-  addRugbyEvent: async (date: string, type: string, time?: string, location?: string, opponent?: string) => {
+  addRugbyEvent: async (date: string, type: string, time?: string, location?: string, opponent?: string, durationMinutes?: number, warmupTime?: string, kickoffTime?: string) => {
     const token = await getToken();
     const response = await fetch(`${API_URL}/workouts/rugby-events`, {
       method: 'POST',
@@ -575,10 +575,13 @@ export const workoutService = {
       },
       body: JSON.stringify({
         date,
-        rugby_type : type,
+        rugby_type: type,
         time,
         location,
         opponent,
+        duration_minutes: durationMinutes,
+        warmup_time: warmupTime,
+        kickoff_time: kickoffTime,
       }),
     });
     if (!response.ok) {

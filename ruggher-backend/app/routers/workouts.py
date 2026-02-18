@@ -14,6 +14,9 @@ from app.database import get_db
 from app.models import Workout
 from pydantic import BaseModel
 
+from app.ai.gemini_generator import generate_skip_message
+from app.models import CycleSettings, LoggedPeriodDay
+
 router = APIRouter(prefix="/workouts", tags=["Workouts"])
 
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-this")
@@ -26,6 +29,9 @@ class RugbyEventCreate(BaseModel):
     location: Optional[str] = None
     opponent: Optional[str] = None
     notes: Optional[str] = None
+    duration_minutes: Optional[int] = None
+    warmup_time: Optional[str] = None
+    kickoff_time: Optional[str] = None
 
 class RunCreate(BaseModel):
     date: str
@@ -109,7 +115,10 @@ def create_rugby_event(event_data: RugbyEventCreate, authorization: Optional[str
     new_event = Workout(
         user_id=user_id, type='rugby', date=event_date, rugby_type=event_data.rugby_type,
         time=event_data.time, location=event_data.location, opponent=event_data.opponent,
-        notes=event_data.notes, completed=False
+        notes=event_data.notes, completed=False,
+        duration_minutes=event_data.duration_minutes,
+        warmup_time=event_data.warmup_time,
+        kickoff_time=event_data.kickoff_time
     )
     db.add(new_event)
     db.commit()
@@ -117,7 +126,10 @@ def create_rugby_event(event_data: RugbyEventCreate, authorization: Optional[str
     return {"id": new_event.id, "type": "rugby", "date": str(new_event.date),
             "rugby_type": new_event.rugby_type, "time": new_event.time,
             "location": new_event.location, "opponent": new_event.opponent,
-            "notes": new_event.notes, "completed": new_event.completed}
+            "notes": new_event.notes, "completed": new_event.completed,
+            "duration_minutes": new_event.duration_minutes,
+            "warmup_time": new_event.warmup_time,
+            "kickoff_time": new_event.kickoff_time}
 
 @router.get("/rugby-events")
 def get_rugby_events(start_date: Optional[str] = None, end_date: Optional[str] = None,
@@ -131,7 +143,10 @@ def get_rugby_events(start_date: Optional[str] = None, end_date: Optional[str] =
     events = query.order_by(Workout.date.asc()).all()
     return [{"id": e.id, "type": "rugby", "date": str(e.date), "rugby_type": e.rugby_type,
              "time": e.time, "location": e.location, "opponent": e.opponent,
-             "notes": e.notes, "completed": e.completed} for e in events]
+             "notes": e.notes, "completed": e.completed,
+             "duration_minutes": e.duration_minutes,
+             "warmup_time": e.warmup_time,
+             "kickoff_time": e.kickoff_time} for e in events]
 
 @router.delete("/rugby-events/{event_id}")
 def delete_rugby_event(event_id: int, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
@@ -164,6 +179,84 @@ def get_workouts(start_date: Optional[str] = None, end_date: Optional[str] = Non
             data.update({"exercises": json.loads(w.exercises) if w.exercises else []})
         result.append(data)
     return result
+
+@router.put("/{workout_id}/complete")
+def complete_workout(workout_id: int, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+    """Mark a workout as completed."""
+    user_id = get_current_user_id(authorization)
+    workout = db.query(Workout).filter(Workout.id == workout_id, Workout.user_id == user_id).first()
+    if not workout:
+        raise HTTPException(status_code=404, detail="Workout not found")
+    workout.completed = True
+    workout.is_skipped = False
+    db.commit()
+    return {"success": True, "message": "Workout completed", "id": workout.id}
+
+
+@router.put("/{workout_id}/skip")
+def skip_workout(workout_id: int, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+    """Skip a workout and get supportive AI message."""
+    user_id = get_current_user_id(authorization)
+    workout = db.query(Workout).filter(Workout.id == workout_id, Workout.user_id == user_id).first()
+    if not workout:
+        raise HTTPException(status_code=404, detail="Workout not found")
+
+    workout.is_skipped = True
+    workout.completed = False
+    db.commit()
+
+    # Get current cycle phase for context-aware skip message
+    cycle_phase = "Not tracked"
+    try:
+        from app.routers.ai import calculate_cycle_phase
+        cycle_settings = db.query(CycleSettings).filter(CycleSettings.user_id == user_id).first()
+        logged_days = db.query(LoggedPeriodDay).filter(LoggedPeriodDay.user_id == user_id).all()
+        phase_data = calculate_cycle_phase(logged_days, cycle_settings)
+        if phase_data:
+            cycle_phase = phase_data["phase"]
+    except:
+        pass
+
+    # Generate supportive AI message
+    try:
+        message = generate_skip_message(workout.type, cycle_phase)
+    except:
+        message = "No worries! Rest is part of training. Your body will thank you."
+
+    return {
+        "success": True,
+        "message": message,
+        "id": workout.id,
+        "skipped": True
+    }
+
+
+@router.put("/rugby-events/{event_id}/skip")
+def skip_rugby_event(event_id: int, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+    """Skip a rugby event and get supportive AI message."""
+    user_id = get_current_user_id(authorization)
+    event = db.query(Workout).filter(
+        Workout.id == event_id, Workout.user_id == user_id, Workout.type == 'rugby'
+    ).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Rugby event not found")
+
+    event.is_skipped = True
+    event.completed = False
+    db.commit()
+
+    # Generate supportive AI message
+    try:
+        message = generate_skip_message("rugby " + (event.rugby_type or "event"), "Not tracked")
+    except:
+        message = "No worries! Missing one session won't set you back. Focus on the next one."
+
+    return {
+        "success": True,
+        "message": message,
+        "id": event.id,
+        "skipped": True
+    }
 
 @router.delete("/{workout_id}")
 def delete_workout(workout_id: int, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):

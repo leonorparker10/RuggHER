@@ -28,7 +28,18 @@ def generate_4week_workout_plan(
         event_type = event.get('rugby_type', event.get('type', 'Unknown'))
         event_date = event.get('date')
         if event_date:
-            rugby_schedule.append(f"{event_date} - {event_type}")
+            detail = f"{event_date} - {event_type}"
+            if event.get('duration_minutes'):
+                detail += f" ({event['duration_minutes']} mins)"
+            if event.get('warmup_time'):
+                detail += f" Warm-up: {event['warmup_time']}"
+            if event.get('kickoff_time'):
+                detail += f" KO: {event['kickoff_time']}, approx end: ~90 mins after KO"
+            if event.get('time'):
+                detail += f" at {event['time']}"
+            if event.get('location'):
+                detail += f" @ {event['location']}"
+            rugby_schedule.append(detail)
 
     age = user_profile.get('age')
     if not age and user_profile.get('date_of_birth'):
@@ -70,7 +81,18 @@ def generate_4week_workout_plan(
 
     intensity_instruction = cycle_intensity_guide.get(cycle_phase, cycle_intensity_guide['Not tracked'])
 
+    # Calculate the start date for the plan
+    plan_start_date = datetime.now().strftime('%Y-%m-%d')
+    plan_dates = [(datetime.now() + timedelta(days=i)).strftime('%A %Y-%m-%d') for i in range(28)]
+
     prompt = f"""Generate a 4-week (28 days) rugby-specific workout plan for this female athlete.
+Plan starts TODAY: {plan_start_date}
+The 28 days map to these calendar dates:
+{', '.join(plan_dates)}
+
+IMPORTANT: day_number 1 = {plan_dates[0]}, day_number 2 = {plan_dates[1]}, etc.
+Match rugby events to their EXACT calendar dates when assigning day_numbers.
+IMPORTANT: Do NOT include dates in workout titles or descriptions. The app displays dates separately.
 
 ATHLETE PROFILE:
 - Age: {age or 'Unknown'} years
@@ -94,10 +116,11 @@ CONSTRAINTS & FIXED SCHEDULE:
 - Recent Pattern: {skip_pattern}
 
 RUGBY EVENT SCHEDULING RULES:
-1. If Match scheduled: Schedule REST day before match, ACTIVE RECOVERY day after
-2. If Rugby Training scheduled: Treat as MODERATE intensity session, avoid heavy gym same day  
-3. Week before match: Taper intensity to 70-80%, increase speed work
-4. After match: 48hrs before next high-intensity session
+1. If Match scheduled: That day must be "rest" type with title referencing match day (e.g. "Match Day - vs Opponent"). Schedule REST day before match, ACTIVE RECOVERY day after.
+2. If Rugby Training scheduled: That day must be "rest" type with title referencing training (e.g. "Rugby Training Session"). Do NOT schedule any additional gym/run workout on rugby training days.
+3. CRITICAL: NEVER schedule a gym, run, or skills workout on any day that has a rugby match or rugby training session. The rugby event IS the activity for that day.
+4. Week before match: Taper intensity to 70-80%, increase speed work
+5. After match: 48hrs before next high-intensity session
 
 WEEKLY STRUCTURE REQUIREMENTS:
 - 2-3 GYM sessions (strength/power focused on position needs)
@@ -107,12 +130,7 @@ WEEKLY STRUCTURE REQUIREMENTS:
 - Adjust based on cycle phase intensity guidance above
 
 POSITION-SPECIFIC FOCUS ({position}):
-For Centre specifically emphasize:
-- Explosive acceleration drills (0-20m sprints)
-- Change of direction agility (L-drills, shuttle runs, weave runs)
-- Contact preparation (core strength, plyometric work)
-- Anaerobic capacity for repeated sprints
-- Upper body power for hand-offs and fends
+Tailor all workouts to {position} requirements: {position_needs}
 
 AGE CONSIDERATIONS ({age or '?'} years):
 - Recovery days needed between high-intensity sessions
@@ -198,12 +216,29 @@ def adapt_workout_plan(
         event_type = event.get('rugby_type', event.get('type', 'Unknown'))
         event_date = event.get('date')
         if event_date:
-            rugby_schedule.append(f"{event_date} - {event_type}")
+            detail = f"{event_date} - {event_type}"
+            if event.get('duration_minutes'):
+                detail += f" ({event['duration_minutes']} mins)"
+            if event.get('warmup_time'):
+                detail += f" Warm-up: {event['warmup_time']}"
+            if event.get('kickoff_time'):
+                detail += f" KO: {event['kickoff_time']}, approx end: ~90 mins after KO"
+            if event.get('time'):
+                detail += f" at {event['time']}"
+            if event.get('location'):
+                detail += f" @ {event['location']}"
+            rugby_schedule.append(detail)
 
     age = user_profile.get('age')
     position = user_profile.get('rugby_position', user_profile.get('position', 'Unknown'))
 
+    plan_start_date = datetime.now().strftime('%Y-%m-%d')
+    plan_dates = [(datetime.now() + timedelta(days=i)).strftime('%A %Y-%m-%d') for i in range(28)]
+
     prompt = f"""Adapt this workout plan based on changed status whilst maintaining specificity.
+Plan starts TODAY: {plan_start_date}
+The 28 days map to: {', '.join(plan_dates)}
+CRITICAL: Do NOT schedule gym/run/skills workouts on days with rugby matches or training. Those days should be "rest" type referencing the rugby event.
 
 ATHLETE: {age or '?'}y, {position}
 

@@ -114,6 +114,7 @@ export default function HomeScreen() {
 
     // Data states
     const [loading, setLoading] = useState(true);
+    const [initialLoad, setInitialLoad] = useState(true);
     const [userName, setUserName] = useState('');
     const [cycleData, setCycleData] = useState<any>(null);
     const [injuryRiskData, setInjuryRiskData] = useState<any>(null);
@@ -138,7 +139,7 @@ export default function HomeScreen() {
      */
     const loadDashboardData = async () => {
         try {
-            setLoading(true);
+            if (initialLoad) setLoading(true);
 
             // Load user profile for personalised greeting
             const user = await authService.getUser();
@@ -199,6 +200,8 @@ export default function HomeScreen() {
 
             if (events && events.length > 0) {
                 setNextEvent(events[0]);
+            } else {
+                setNextEvent(null);
             }
 
         // Fetch AI recommendation
@@ -207,30 +210,56 @@ export default function HomeScreen() {
             console.error('Error loading dashboard data:', error);
         } finally {
             setLoading(false);
+            setInitialLoad(false);
         }
     };
 
     const fetchAIRecommendation = async () => {
         try {
             setLoadingAI(true);
+
             const plan = await aiService.getCurrentPlan();
 
-            // Find today's workout from the plan
-            const today = new Date();
-            const planStartDate = new Date(plan.created_at);
-            const daysSinceStart = Math.floor((today.getTime() - planStartDate.getTime()) / (1000 * 60 * 60 * 24));
-            const planDay = (daysSinceStart % 28) + 1;
+            if (!plan?.plan?.weeks) return;
 
-            // Find the workout for today
+            const planCreatedStr = plan.created_at.split('T')[0];
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            const planCreatedDate = new Date(planCreatedStr + 'T00:00:00');
+            const todayDate = new Date(todayStr + 'T00:00:00');
+
+            const daysSinceStart = Math.round((todayDate.getTime() - planCreatedDate.getTime()) / (1000 * 60 * 60 * 24));
+            const planDay = ((daysSinceStart % 28) + 28) % 28 + 1;
+
+            console.log('HomeScreen plan day:', planDay, 'daysSinceStart:', daysSinceStart);
+
+            // Try continuous numbering first (1-28)
+            let foundWorkout = null;
             for (const week of plan.plan.weeks) {
-                const todayWorkout = week.days.find((day: any) => day.day_number === planDay);
+                const todayWorkout = week.days?.find((day: any) => day.day_number === planDay);
                 if (todayWorkout) {
-                    setAiRecommendation(todayWorkout);
+                    foundWorkout = todayWorkout;
                     break;
                 }
             }
+
+            // Fallback: weekly numbering (1-7 per week)
+            if (!foundWorkout) {
+                const planWeek = Math.floor((planDay - 1) / 7);
+                const planDayInWeek = ((planDay - 1) % 7) + 1;
+                const targetWeek = plan.plan.weeks?.[planWeek];
+                if (targetWeek) {
+                    foundWorkout = targetWeek.days?.find((day: any) => day.day_number === planDayInWeek);
+                }
+            }
+
+            if (foundWorkout) {
+                console.log('AI Recommendation data:', foundWorkout);
+                setAiRecommendation(foundWorkout);
+            }
         } catch (error) {
             console.log('No AI plan found yet');
+            setAiRecommendation(null);
         } finally {
             setLoadingAI(false);
         }
@@ -333,7 +362,7 @@ export default function HomeScreen() {
                                     <Text style={styles.aiBadgeText}>● Upcoming</Text>
                                 </View>
                             </View>
-                            <Text style={styles.workoutName}>{nextEvent.type === 'training' ? 'Training Session' : 'Match'}</Text>
+                            <Text style={styles.workoutName}>{nextEvent.type.toLowerCase() === 'training' ? 'Training Session' : 'Match'}</Text>
                             <View style={styles.workoutMeta}>
                                 <Text style={styles.workoutDescription}>
                                     {formatDate(nextEvent.date)}{nextEvent.time && ` • ${nextEvent.time}`}

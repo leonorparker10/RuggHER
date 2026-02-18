@@ -33,7 +33,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
-import { injuryService, cycleService, workoutService } from '../services/api';
+import { injuryService, cycleService, workoutService, aiService } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
 import { calculateCyclePhase } from '../utils/cycleHelpers';
 

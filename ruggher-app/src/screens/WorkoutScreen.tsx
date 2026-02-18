@@ -66,7 +66,11 @@ type RugbyEvent = {
     id: number;
     date: string;
     type: string;
+    rugby_type?: string;
     time?: string;
+    kickoff_time?: string;
+    warmup_time?: string;
+    duration_minutes?: number;
     location?: string;
     opponent?: string;
     is_skipped: boolean;
@@ -98,6 +102,7 @@ type GymExercise = {
 export default function WorkoutScreen() {
     // Calendar states
     const [loading, setLoading] = useState(true);
+    const [initialLoad, setInitialLoad] = useState(true);
     const [weekOffset, setWeekOffset] = useState(0); // 0 = current week, -1 = last week, +1 = next week
     const [weekData, setWeekData] = useState<WorkoutDay[]>([]);
     const [selectedDay, setSelectedDay] = useState<WorkoutDay | null>(null);
@@ -116,6 +121,9 @@ export default function WorkoutScreen() {
     const [rugbyTime, setRugbyTime] = useState('');
     const [rugbyLocation, setRugbyLocation] = useState('');
     const [rugbyOpponent, setRugbyOpponent] = useState('');
+    const [rugbyDuration, setRugbyDuration] = useState('');
+    const [rugbyWarmupTime, setRugbyWarmupTime] = useState('');
+    const [rugbyKickoffTime, setRugbyKickoffTime] = useState('');
 
     // Run logging form states
     const [runDistance, setRunDistance] = useState('');
@@ -131,12 +139,20 @@ export default function WorkoutScreen() {
     // Unavailable days states
     const [unavailableDays, setUnavailableDays] = useState<any[]>([]);
 
+    // Cache refs for stable data (avoids refetching every focus)
+    const cachedSettings = React.useRef<any>(null);
+    const cachedLoggedDays = React.useRef<any>(null);
+    const cachedAiPlan = React.useRef<any>(null);
+    const cachedUnavailable = React.useRef<any>(null);
+
 
     /**
      * Reload week data when screen gains focus or week offset changes.
      */
     useFocusEffect(
         React.useCallback(() => {
+            // Always fetch fresh AI plan on screen focus (background regen may have completed)
+            cachedAiPlan.current = null;
             loadWeekData();
         }, [weekOffset])
     );
@@ -147,7 +163,7 @@ export default function WorkoutScreen() {
      */
     const loadWeekData = async () => {
         try {
-            setLoading(true);
+            if (weekData.length === 0) setLoading(true);
 
             // Generate week dates (Monday-Sunday)
             const today = new Date();
@@ -171,12 +187,21 @@ export default function WorkoutScreen() {
             const [workouts, rugbyEvents, settings, loggedDays, aiPlanData, unavailableDaysData] = await Promise.all([
                 workoutService.getWorkouts(startDate, endDate),
                 workoutService.getRugbyEvents(startDate, endDate),
-                cycleService.getSettings(),
-                cycleService.getLoggedDays(),
-                aiService.getCurrentPlan().catch(() => null), // Get AI plan, or null if error
-                aiService.getUnavailableDays().catch(() => []),
+                cachedSettings.current ? Promise.resolve(cachedSettings.current) : cycleService.getSettings(),
+                cachedLoggedDays.current ? Promise.resolve(cachedLoggedDays.current) : cycleService.getLoggedDays(),
+                cachedAiPlan.current ? Promise.resolve(cachedAiPlan.current) : aiService.getCurrentPlan().catch(() => null),
+                cachedUnavailable.current ? Promise.resolve(cachedUnavailable.current) : aiService.getUnavailableDays().catch(() => []),
             ]);
+
+            // Cache stable data
+            if (!cachedSettings.current) cachedSettings.current = settings;
+            if (!cachedLoggedDays.current) cachedLoggedDays.current = loggedDays;
+            if (!cachedAiPlan.current) cachedAiPlan.current = aiPlanData;
+            if (!cachedUnavailable.current) cachedUnavailable.current = unavailableDaysData;
+
             setUnavailableDays(unavailableDaysData);
+
+
             // Calculate cycle phases for all dates in week
             const cyclePhases = calculateCyclePhasesForRange(loggedDays, settings);
 
@@ -207,8 +232,10 @@ export default function WorkoutScreen() {
 
             // Calculate AI recommendations for each day
             let aiPlanWorkouts: any = {};
+
             if (aiPlanData?.plan) {
-                const planCreatedDate = new Date(aiPlanData.created_at);
+                const planCreatedStr = aiPlanData.created_at.split('T')[0];
+                const planCreatedDate = new Date(planCreatedStr + 'T00:00:00');
 
                 // First, build the aiPlanWorkouts lookup
                 weekDays.forEach(day => {
@@ -216,12 +243,27 @@ export default function WorkoutScreen() {
                     const daysSinceStart = Math.floor((dayDate.getTime() - planCreatedDate.getTime()) / (1000 * 60 * 60 * 24));
                     const planDay = ((daysSinceStart % 28) + 28) % 28 + 1; // 1-28
 
-                    // Find the workout for this day
+                    // Find the workout for this day (handle both 1-28 and 1-7 per week numbering)
+                    const planWeek = Math.floor((planDay - 1) / 7);
+                    const planDayInWeek = ((planDay - 1) % 7) + 1;
+
                     for (const week of aiPlanData.plan.weeks || []) {
+                        // Try continuous numbering first (1-28)
                         const dayWorkout = week.days?.find((d: any) => d.day_number === planDay);
                         if (dayWorkout) {
                             aiPlanWorkouts[day.date] = dayWorkout;
                             break;
+                        }
+                    }
+
+                    // Fallback: weekly numbering (1-7 per week)
+                    if (!aiPlanWorkouts[day.date]) {
+                        const targetWeek = aiPlanData.plan.weeks?.[planWeek];
+                        if (targetWeek) {
+                            const dayWorkout = targetWeek.days?.find((d: any) => d.day_number === planDayInWeek);
+                            if (dayWorkout) {
+                                aiPlanWorkouts[day.date] = dayWorkout;
+                            }
                         }
                     }
                 });
@@ -245,6 +287,7 @@ export default function WorkoutScreen() {
             Alert.alert('Error', 'Failed to load workout data');
         } finally {
             setLoading(false);
+            setInitialLoad(false);
         }
     };
 
@@ -362,13 +405,17 @@ export default function WorkoutScreen() {
      * Add rugby event (training or match) to calendar.
      * Validates date format before submission.
      */
+    const [submitting, setSubmitting] = useState(false);
+
     const handleAddRugbyEvent = async () => {
+        if (submitting) return;
         if (!rugbyDate || rugbyDate.length !== 10) {
             Alert.alert('Error', 'Please enter a complete date (DD/MM/YYYY)');
             return;
         }
 
         try {
+            setSubmitting(true);
             console.log('Adding rugby event with data:', {
                 date: rugbyDate,
                 type: rugbyEventType,
@@ -380,20 +427,30 @@ export default function WorkoutScreen() {
             await workoutService.addRugbyEvent(
                 rugbyDate,
                 rugbyEventType,
-                rugbyTime,
+                rugbyEventType === 'Training' ? rugbyTime : undefined,
                 rugbyLocation,
-                rugbyEventType === 'Match' ? rugbyOpponent : undefined
+                rugbyEventType === 'Match' ? rugbyOpponent : undefined,
+                rugbyDuration ? parseInt(rugbyDuration) : undefined,
+                rugbyEventType === 'Match' ? rugbyWarmupTime : undefined,
+                rugbyEventType === 'Match' ? rugbyKickoffTime : undefined
             );
 
+            setSubmitting(false);
             Alert.alert('Success', `${rugbyEventType} added successfully!`);
+            cachedAiPlan.current = null;
+            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
             setRugbyModalVisible(false);
             setRugbyDate('');
             setRugbyTime('');
             setRugbyLocation('');
             setRugbyOpponent('');
+            setRugbyDuration('');
+            setRugbyWarmupTime('');
+            setRugbyKickoffTime('');
             loadWeekData();
         }  catch (error: any) {
-        console.error('Error adding rugby event:', error);
+            setSubmitting(false);
+            console.error('Error adding rugby event:', error);
         console.error('Error details:', error.response?.data || error.message);
         Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
     }
@@ -546,6 +603,7 @@ export default function WorkoutScreen() {
         try {
             const result = await workoutService.skipWorkout(workoutId);
             Alert.alert('Workout Skipped', result.message);
+            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
             setModalVisible(false);
             loadWeekData();
         } catch (error) {
@@ -589,6 +647,7 @@ export default function WorkoutScreen() {
         try {
             const result = await workoutService.skipRugbyEvent(eventId);
             Alert.alert(`${eventType} Cancelled`, result.message);
+            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
             setModalVisible(false);
             loadWeekData();
         } catch (error) {
@@ -737,10 +796,10 @@ export default function WorkoutScreen() {
                                                     styles.rugbyEventText,
                                                     event.is_skipped && styles.rugbyEventTextSkipped
                                                 ]}>
-                                                    {event.type} - {event.time} {event.is_skipped && '(Cancelled)'}
+                                                    Rugby {event.rugby_type || 'Training'} - {event.kickoff_time ? `KO ${event.kickoff_time}` : event.time} {event.is_skipped && '(Cancelled)'}
                                                 </Text>
-                                            </View>
-                                        ))}
+                                    </View>
+                                ))}
 
 
                                 {/* Logged workouts */}
@@ -835,6 +894,7 @@ export default function WorkoutScreen() {
                                                         unavailableReason: 'Unavailable'
                                                     });
                                                     Alert.alert('Success', 'Day marked as unavailable');
+                                                    cachedUnavailable.current = null;
                                                     loadWeekData();
                                                 } catch (error) {
                                                     console.error('Error marking day unavailable:', error);
@@ -860,6 +920,7 @@ export default function WorkoutScreen() {
                                                             unavailableReason: ''
                                                         });
                                                         Alert.alert('Success', 'Day marked as available');
+                                                        cachedUnavailable.current = null;
                                                         loadWeekData();
                                                     } catch (error) {
                                                         console.error('Error removing unavailable day:', error);
@@ -891,10 +952,14 @@ export default function WorkoutScreen() {
                                                             styles.rugbyEventType,
                                                             event.is_skipped && styles.rugbyEventTypeSkipped
                                                         ]}>
-                                                            {event.type} {event.is_skipped && '(Cancelled)'}
+                                                            Rugby {event.rugby_type || 'Training'} {event.is_skipped && '(Cancelled)'}
                                                         </Text>
                                                         <Text style={styles.rugbyEventInfoText}>
-                                                            {event.time} • {event.location}
+                                                            {event.warmup_time && `Warm-up: ${event.warmup_time} • `}
+                                                            {event.kickoff_time && `KO: ${event.kickoff_time} • `}
+                                                            {event.time && !event.kickoff_time && `${event.time} • `}
+                                                            {event.location}
+                                                            {event.duration_minutes && ` • ${event.duration_minutes} mins`}
                                                         </Text>
                                                         {event.opponent && (
                                                             <Text style={styles.rugbyEventOpponent}>
@@ -1220,43 +1285,84 @@ export default function WorkoutScreen() {
                                 />
                             </View>
 
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Time</Text>
-                                <TextInput
-                                    style={styles.textInput}
-                                    placeholder="HH:MM"
-                                    value={rugbyTime}
-                                    onChangeText={handleTimeChange}
-                                    keyboardType="numeric"
-                                    maxLength={5}
-                                    placeholderTextColor={colors.textSecondary}
-                                />
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Location</Text>
-                                <TextInput
-                                    style={styles.textInput}
-                                    placeholder="e.g., Main Field"
-                                    value={rugbyLocation}
-                                    onChangeText={setRugbyLocation}
-                                    placeholderTextColor={colors.textSecondary}
-                                />
-                            </View>
-
-                            {/* Opponent field (only for matches) */}
-                            {rugbyEventType === 'Match' && (
+                            {rugbyEventType === 'Training' && (
                                 <View style={styles.inputGroup}>
-                                    <Text style={styles.inputLabel}>Opponent</Text>
+                                    <Text style={styles.inputLabel}>Start Time</Text>
                                     <TextInput
                                         style={styles.textInput}
-                                        placeholder="e.g., Richmond FC"
-                                        value={rugbyOpponent}
-                                        onChangeText={setRugbyOpponent}
+                                        placeholder="HH:MM"
+                                        value={rugbyTime}
+                                        onChangeText={handleTimeChange}
+                                        keyboardType="numeric"
+                                        maxLength={5}
                                         placeholderTextColor={colors.textSecondary}
                                     />
                                 </View>
                             )}
+
+
+                            {/* Duration (for training) */}
+                            {rugbyEventType === 'Training' && (
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.inputLabel}>Duration (minutes)</Text>
+                                    <TextInput
+                                        style={styles.textInput}
+                                        placeholder="e.g., 90"
+                                        value={rugbyDuration}
+                                        onChangeText={setRugbyDuration}
+                                        keyboardType="numeric"
+                                        placeholderTextColor={colors.textSecondary}
+                                    />
+                                </View>
+                            )}
+
+                            {/* Match-day timings */}
+                            {rugbyEventType === 'Match' && (
+                                <>
+                                    <View style={styles.inputGroup}>
+                                        <Text style={styles.inputLabel}>Warm-up Time</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="HH:MM"
+                                            value={rugbyWarmupTime}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/\D/g, '');
+                                                let formatted = '';
+                                                if (cleaned.length > 0) {
+                                                    formatted = cleaned.substring(0, 2);
+                                                    if (cleaned.length >= 3) formatted += ':' + cleaned.substring(2, 4);
+                                                }
+                                                setRugbyWarmupTime(formatted);
+                                            }}
+                                            keyboardType="numeric"
+                                            maxLength={5}
+                                            placeholderTextColor={colors.textSecondary}
+                                        />
+                                    </View>
+
+                                    <View style={styles.inputGroup}>
+                                        <Text style={styles.inputLabel}>Kick-off Time</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="HH:MM"
+                                            value={rugbyKickoffTime}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/\D/g, '');
+                                                let formatted = '';
+                                                if (cleaned.length > 0) {
+                                                    formatted = cleaned.substring(0, 2);
+                                                    if (cleaned.length >= 3) formatted += ':' + cleaned.substring(2, 4);
+                                                }
+                                                setRugbyKickoffTime(formatted);
+                                            }}
+                                            keyboardType="numeric"
+                                            maxLength={5}
+                                            placeholderTextColor={colors.textSecondary}
+                                        />
+                                    </View>
+                                </>
+                            )}
+
 
                             <TouchableOpacity
                                 style={styles.submitButton}
