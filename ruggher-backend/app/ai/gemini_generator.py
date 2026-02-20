@@ -12,7 +12,8 @@ def generate_4week_workout_plan(
         recent_workouts: list,
         current_injuries: list,
         unavailable_days: list,
-        rugby_events: list = None
+        rugby_events: list = None,
+        health_data: dict = None
 ):
     """
     Generate 4-week personalised workout plan based on individual athlete profile.
@@ -109,6 +110,22 @@ INJURY & RISK STATUS:
 - Injury Risk: {injury_risk}% (HIGH >66% = rest/mobility only, MODERATE 34-66% = reduced load, LOW <34% = normal training)
 - Active Injuries: {injuries_text}
 - If injured: COMPLETELY AVOID exercises loading {', '.join([i['body_part'] for i in current_injuries])} if injuries exist
+
+APPLE HEALTH RECOVERY DATA:
+- Sleep: {health_data.get('sleep', 'No data') if health_data else 'Not connected'}h last night
+- Resting Heart Rate: {health_data.get('heartRate', 'No data') if health_data else 'Not connected'} bpm
+- Steps Today: {health_data.get('steps', 'No data') if health_data else 'Not connected'}
+- Active Calories: {health_data.get('calories', 'No data') if health_data else 'Not connected'} kcal
+- Distance Today: {health_data.get('distance', 'No data') if health_data else 'Not connected'} km
+
+RECOVERY-BASED INTENSITY ADJUSTMENT:
+- If sleep < 5h: REDUCE all intensities by 20%, add extra recovery
+- If sleep < 6h: REDUCE high-intensity sessions, favour technique/skills
+- If sleep 7-9h: Normal intensity per cycle phase guidance
+- If resting HR is elevated (>80 bpm): Body under stress, reduce intensity
+- If resting HR is low (<60 bpm): Good recovery, normal or higher intensity
+- If steps > 15,000 already today: Account for accumulated fatigue in session planning
+- These recovery adjustments STACK with cycle phase adjustments (e.g., Menstrual + poor sleep = very light session)
 
 CONSTRAINTS & FIXED SCHEDULE:
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}

@@ -3,18 +3,12 @@
  * Notification Settings Screen - Configure workout and cycle reminder preferences.
  *
  * Features:
- * - Workout reminders with customisable time (daily)
+ * - Workout reminders (daily at 8:00 AM)
  * - Cycle reminders: period alerts, fertile window alerts, daily log reminders
- * - Time pickers for reminder scheduling (24-hour format)
  * - Permission checking with warning banner if notifications disabled
  * - Test notification functionality
  * - Settings persist across app sessions
- *
- * Notification Types:
- * - Daily workout reminder (default: 18:00)
- * - Period alert (2 days before predicted period)
- * - Fertile window alert (entering fertile phase)
- * - Daily log reminder (default: 21:00)
+ * - Optimal notification times set automatically (no manual time picking)
  *
  * Accessed from Settings screen via modal navigation.
  */
@@ -28,10 +22,8 @@ import {
     TouchableOpacity,
     Alert,
     Switch,
-    Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors } from '../theme/colors';
 import notificationService, { NotificationSettings } from '../services/notificationService';
 
@@ -40,108 +32,37 @@ type Props = {
 };
 
 export default function NotificationSettingsScreen({ navigation }: Props) {
-    // Notification settings state
     const [settings, setSettings] = useState<NotificationSettings>({
         workoutReminders: true,
-        workoutReminderTime: '18:00',
         cycleReminders: true,
         periodAlert: true,
         fertileWindowAlert: true,
         logReminder: true,
-        logReminderTime: '21:00',
     });
 
-    // Time picker states
-    const [showWorkoutTimePicker, setShowWorkoutTimePicker] = useState(false);
-    const [showLogTimePicker, setShowLogTimePicker] = useState(false);
-
-    // Permission state
     const [permissionsGranted, setPermissionsGranted] = useState(false);
 
-    /**
-     * Load saved settings and check notification permissions on mount.
-     */
     useEffect(() => {
         loadSettings();
         checkPermissions();
     }, []);
 
-    /**
-     * Load notification settings from storage.
-     */
     const loadSettings = async () => {
         const savedSettings = await notificationService.getSettings();
         setSettings(savedSettings);
     };
 
-    /**
-     * Check notification permissions and show warning if disabled.
-     */
     const checkPermissions = async () => {
         const granted = await notificationService.requestPermissions();
         setPermissionsGranted(granted);
-        if (!granted) {
-            Alert.alert(
-                'Notifications Disabled',
-                'Please enable notifications in your device settings to receive reminders.',
-                [{ text: 'OK' }]
-            );
-        }
     };
 
-    /**
-     * Update settings and persist to storage.
-     */
     const updateSettings = async (newSettings: Partial<NotificationSettings>) => {
         const updated = { ...settings, ...newSettings };
         setSettings(updated);
         await notificationService.saveSettings(updated);
     };
 
-    /**
-     * Parse time string (HH:MM) to Date object for time picker.
-     */
-    const parseTime = (timeString: string): Date => {
-        const [hours, minutes] = timeString.split(':').map(Number);
-        const date = new Date();
-        date.setHours(hours, minutes, 0, 0);
-        return date;
-    };
-
-    /**
-     * Format Date object to time string (HH:MM).
-     */
-    const formatTime = (date: Date): string => {
-        const hours = date.getHours().toString().padStart(2, '0');
-        const minutes = date.getMinutes().toString().padStart(2, '0');
-        return `${hours}:${minutes}`;
-    };
-
-    /**
-     * Handle workout reminder time selection.
-     */
-    const handleWorkoutTimeChange = (event: any, selectedDate?: Date) => {
-        setShowWorkoutTimePicker(Platform.OS === 'ios');
-        if (selectedDate) {
-            const timeString = formatTime(selectedDate);
-            updateSettings({ workoutReminderTime: timeString });
-        }
-    };
-
-    /**
-     * Handle log reminder time selection.
-     */
-    const handleLogTimeChange = (event: any, selectedDate?: Date) => {
-        setShowLogTimePicker(Platform.OS === 'ios');
-        if (selectedDate) {
-            const timeString = formatTime(selectedDate);
-            updateSettings({ logReminderTime: timeString });
-        }
-    };
-
-    /**
-     * Send test notification to verify setup.
-     */
     const testNotifications = async () => {
         await notificationService.testNotification();
         Alert.alert(
@@ -153,7 +74,6 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
 
     return (
         <View style={styles.container}>
-            {/* Header with back button */}
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()}>
                     <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
@@ -163,7 +83,6 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
             </View>
 
             <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-                {/* Permission Warning Banner */}
                 {!permissionsGranted && (
                     <View style={styles.warningBanner}>
                         <Ionicons name="warning" size={20} color="#E67E22" />
@@ -173,19 +92,18 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                     </View>
                 )}
 
-                {/* Workout Reminders Section */}
+                {/* Workout Reminders */}
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
                         <Ionicons name="fitness" size={20} color={colors.sageGreen} />
                         <Text style={styles.sectionTitle}>Workout Reminders</Text>
                     </View>
 
-                    {/* Daily workout reminder toggle */}
                     <View style={styles.settingRow}>
                         <View style={styles.settingInfo}>
                             <Text style={styles.settingLabel}>Daily Workout Reminder</Text>
                             <Text style={styles.settingDescription}>
-                                Get reminded to train every day
+                                Sent at 8:00 AM to help you plan your training day
                             </Text>
                         </View>
                         <Switch
@@ -195,40 +113,15 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                             thumbColor={colors.background}
                         />
                     </View>
-
-                    {/* Time picker for workout reminder (shown when enabled) */}
-                    {settings.workoutReminders && (
-                        <TouchableOpacity
-                            style={styles.timePickerButton}
-                            onPress={() => setShowWorkoutTimePicker(true)}
-                        >
-                            <Ionicons name="time" size={20} color={colors.textSecondary} />
-                            <Text style={styles.timePickerText}>
-                                Reminder Time: {settings.workoutReminderTime}
-                            </Text>
-                            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-                        </TouchableOpacity>
-                    )}
-
-                    {showWorkoutTimePicker && (
-                        <DateTimePicker
-                            value={parseTime(settings.workoutReminderTime)}
-                            mode="time"
-                            is24Hour={true}
-                            display="default"
-                            onChange={handleWorkoutTimeChange}
-                        />
-                    )}
                 </View>
 
-                {/* Cycle Reminders Section */}
+                {/* Cycle Reminders */}
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
                         <Ionicons name="calendar" size={20} color={colors.softPink} />
                         <Text style={styles.sectionTitle}>Cycle Reminders</Text>
                     </View>
 
-                    {/* Master toggle for all cycle reminders */}
                     <View style={styles.settingRow}>
                         <View style={styles.settingInfo}>
                             <Text style={styles.settingLabel}>Cycle Reminders</Text>
@@ -244,15 +137,13 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                         />
                     </View>
 
-                    {/* Individual cycle reminder settings (shown when master toggle enabled) */}
                     {settings.cycleReminders && (
                         <>
-                            {/* Period alert (2 days before) */}
                             <View style={styles.settingRow}>
                                 <View style={styles.settingInfo}>
                                     <Text style={styles.settingLabel}>Period Alert</Text>
                                     <Text style={styles.settingDescription}>
-                                        Alert 2 days before your period
+                                        Heads up 2 days before your predicted period
                                     </Text>
                                 </View>
                                 <Switch
@@ -263,12 +154,11 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                                 />
                             </View>
 
-                            {/* Fertile window alert */}
                             <View style={styles.settingRow}>
                                 <View style={styles.settingInfo}>
                                     <Text style={styles.settingLabel}>Fertile Window Alert</Text>
                                     <Text style={styles.settingDescription}>
-                                        Alert when entering fertile window
+                                        Know when you enter your fertile window
                                     </Text>
                                 </View>
                                 <Switch
@@ -281,12 +171,11 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                                 />
                             </View>
 
-                            {/* Daily log reminder */}
                             <View style={styles.settingRow}>
                                 <View style={styles.settingInfo}>
                                     <Text style={styles.settingLabel}>Daily Log Reminder</Text>
                                     <Text style={styles.settingDescription}>
-                                        Reminder to log your cycle data
+                                        Evening reminder at 9:00 PM to log your cycle
                                     </Text>
                                 </View>
                                 <Switch
@@ -296,43 +185,14 @@ export default function NotificationSettingsScreen({ navigation }: Props) {
                                     thumbColor={colors.background}
                                 />
                             </View>
-
-                            {/* Time picker for log reminder (shown when enabled) */}
-                            {settings.logReminder && (
-                                <TouchableOpacity
-                                    style={styles.timePickerButton}
-                                    onPress={() => setShowLogTimePicker(true)}
-                                >
-                                    <Ionicons name="time" size={20} color={colors.textSecondary} />
-                                    <Text style={styles.timePickerText}>
-                                        Log Reminder Time: {settings.logReminderTime}
-                                    </Text>
-                                    <Ionicons
-                                        name="chevron-forward"
-                                        size={20}
-                                        color={colors.textSecondary}
-                                    />
-                                </TouchableOpacity>
-                            )}
-
-                            {showLogTimePicker && (
-                                <DateTimePicker
-                                    value={parseTime(settings.logReminderTime)}
-                                    mode="time"
-                                    is24Hour={true}
-                                    display="default"
-                                    onChange={handleLogTimeChange}
-                                />
-                            )}
                         </>
                     )}
                 </View>
 
-                {/* Test Notification Button */}
-                <TouchableOpacity style={styles.testButton} onPress={testNotifications}>
-                    <Ionicons name="notifications-outline" size={20} color={colors.background} />
-                    <Text style={styles.testButtonText}>Send Test Notification</Text>
-                </TouchableOpacity>
+
+                <Text style={styles.footerNote}>
+                    Notification times are optimised for athlete routines. Workout reminders arrive in the morning, cycle reminders in the evening.
+                </Text>
 
                 <View style={{ height: 40 }} />
             </ScrollView>
@@ -426,21 +286,6 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
         lineHeight: 18,
     },
-    timePickerButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: colors.backgroundLight,
-        padding: 14,
-        borderRadius: 12,
-        marginTop: 12,
-    },
-    timePickerText: {
-        flex: 1,
-        fontSize: 15,
-        color: colors.textPrimary,
-        marginLeft: 12,
-    },
     testButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -461,5 +306,13 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
         color: colors.background,
+    },
+    footerNote: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        marginHorizontal: 32,
+        marginTop: 16,
+        lineHeight: 18,
     },
 });

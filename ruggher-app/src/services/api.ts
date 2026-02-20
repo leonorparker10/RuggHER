@@ -30,7 +30,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Backend API base URL (local development server)
-const API_URL = 'http://192.168.0.52:8000';
+const API_URL = 'http://192.168.0.187:8000';
 
 /**
  * Retrieve JWT authentication token from AsyncStorage.
@@ -878,15 +878,31 @@ export const safetyContactsService = {
 };
 
 export const aiService = {
-  regeneratePlan: async () => {
+  regeneratePlan: async (healthData?: { steps?: number; distance?: number; calories?: number; heartRate?: number; sleep?: number }) => {
     const token = await getToken();
     const response = await fetch(`${API_URL}/ai/regenerate-plan`, {
       method: 'POST',
       headers: {
+        'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
       },
+      body: JSON.stringify({ health_data: healthData || null }),
     });
     if (!response.ok) throw new Error('Failed to regenerate plan');
+    return response.json();
+  },
+
+  generatePlan: async (healthData?: { steps?: number; distance?: number; calories?: number; heartRate?: number; sleep?: number }) => {
+    const token = await getToken();
+    const response = await fetch(`${API_URL}/ai/generate-plan`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ health_data: healthData || null }),
+    });
+    if (!response.ok) throw new Error('Failed to generate plan');
     return response.json();
   },
 

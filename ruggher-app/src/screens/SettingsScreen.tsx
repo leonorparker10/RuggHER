@@ -28,35 +28,38 @@ import {
     ScrollView,
     TouchableOpacity,
     Alert,
+    Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { authService, userService } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
+import { initializeHealthKit } from '../services/healthService';
 
 type Props = {
     navigation: any;
 };
 
-const API_URL = 'http://192.168.0.163:8000';
 
 export default function SettingsScreen({ navigation }: Props) {
     // Health integration state (placeholder for future Apple Health feature)
     const [appleHealthConnected, setAppleHealthConnected] = useState(false);
 
     // Feature flag: Set to true to show notifications section
-    const SHOW_NOTIFICATIONS = false;
+    const SHOW_NOTIFICATIONS = true;
 
     /**
      * Show Apple Health integration coming soon alert.
      * Placeholder for future Apple Health/HealthKit integration.
      */
     const handleConnectAppleHealth = async () => {
-        Alert.alert(
-            'Apple Health',
-            'Apple Health integration coming soon!',
-            [{ text: 'OK' }]
-        );
+        const success = await initializeHealthKit();
+        if (success) {
+            setAppleHealthConnected(true);
+            Alert.alert('Connected', `${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} has been connected successfully!`);
+        } else {
+            Alert.alert('Error', `Could not connect to ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'}. Make sure you have granted permissions in Settings.`);
+        }
     };
 
     /**
@@ -65,8 +68,8 @@ export default function SettingsScreen({ navigation }: Props) {
      */
     const handleDisconnectAppleHealth = () => {
         Alert.alert(
-            'Disconnect Apple Health',
-            'Are you sure you want to disconnect Apple Health?',
+            `Disconnect ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'}`,
+            `Are you sure you want to disconnect ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'}?`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -74,7 +77,7 @@ export default function SettingsScreen({ navigation }: Props) {
                     style: 'destructive',
                     onPress: () => {
                         setAppleHealthConnected(false);
-                        Alert.alert('Disconnected', 'Apple Health has been disconnected');
+                        Alert.alert('Disconnected', `${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} has been disconnected`);
                     },
                 },
             ]
@@ -154,11 +157,7 @@ export default function SettingsScreen({ navigation }: Props) {
         <View style={styles.container}>
             {/* Header with back button */}
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()}>
-                    <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-                </TouchableOpacity>
                 <Text style={styles.headerTitle}>Settings</Text>
-                <View style={{ width: 24 }} />
             </View>
 
             <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
@@ -199,7 +198,7 @@ export default function SettingsScreen({ navigation }: Props) {
                             <View style={styles.settingLeft}>
                                 <Ionicons name="fitness" size={22} color={colors.sageGreen} />
                                 <View>
-                                    <Text style={styles.settingText}>Apple Health</Text>
+                                    <Text style={styles.settingText}>{Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'}</Text>
                                     <Text style={styles.connectedText}>Connected</Text>
                                 </View>
                             </View>
@@ -215,7 +214,7 @@ export default function SettingsScreen({ navigation }: Props) {
                         >
                             <View style={styles.settingLeft}>
                                 <Ionicons name="fitness-outline" size={22} color={colors.textSecondary} />
-                                <Text style={styles.settingText}>Connect Apple Health</Text>
+                                <Text style={styles.settingText}>{Platform.OS === 'ios' ? 'Connect Apple Health' : 'Connect Health Connect'}</Text>
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
@@ -298,15 +297,10 @@ const styles = StyleSheet.create({
         backgroundColor: colors.backgroundLight,
     },
     header: {
-        backgroundColor: colors.background,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
         paddingHorizontal: 20,
         paddingTop: 60,
         paddingBottom: 20,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.lightGray,
+        backgroundColor: colors.background,
     },
     headerTitle: {
         fontSize: 24,

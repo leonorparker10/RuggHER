@@ -1,6 +1,6 @@
 // src/config/api.ts
 
-const LOCAL_IP = "192.168.0.52"; // Mac's IP address
+const LOCAL_IP = "192.168.0.187"; // Mac's IP address
 
 export const API_BASE_URL = `http://${LOCAL_IP}:8000`;
 

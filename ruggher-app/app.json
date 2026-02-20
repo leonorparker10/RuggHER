@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/ruggher-logo.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/ruggher-loading.png",
       "resizeMode": "contain",
@@ -21,7 +21,9 @@
       },
       "bundleIdentifier": "com.leonorparker.ruggherapp",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSHealthShareUsageDescription": "RuggHER reads your health data to provide personalised training insights based on your activity, heart rate, and sleep.",
+        "NSHealthUpdateUsageDescription": "RuggHER saves your workouts to Apple Health so you can track all your fitness data in one place."
       }
     },
     "android": {
@@ -35,7 +37,8 @@
         "backgroundColor": "#F5F5F5"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.leonorparker.ruggherapp"
     },
     "web": {
       "favicon": "./assets/ruggher-logo.png"
@@ -46,7 +49,21 @@
       }
     },
     "plugins": [
-      "react-native-health"
+      "react-native-health",
+      [
+        "react-native-health-connect",
+        {
+          "requestPermissionsBackCompat": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
     ]
   }
 }

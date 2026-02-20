@@ -36,6 +36,7 @@ import { colors } from '../theme/colors';
 import { injuryService, cycleService, workoutService, aiService } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
 import { calculateCyclePhase } from '../utils/cycleHelpers';
+import { initializeHealthKit, getTodaysSummary } from '../services/healthService';
 
 type InjuryStatus = 'current' | 'recovered';
 type Severity = 'Minor' | 'Moderate' | 'Severe';
@@ -264,7 +265,8 @@ const calculateInjuryHistoryRisk = (injuries: Injury[]) => {
 const generateRiskFactors = (
     injuries: Injury[],
     cyclePhase: string | null,
-    recentWorkouts: any[]
+    recentWorkouts: any[],
+    healthData?: any
 ): RiskFactor[] => {
     const injuryRisk = calculateInjuryHistoryRisk(injuries);
     const hormonalRisk = calculateHormonalRisk(cyclePhase);
@@ -287,16 +289,28 @@ const generateRiskFactors = (
         },
         {
             name: 'Recovery Status',
-            percentage: 0,
-            level: 'No Data',
-            description: 'Connect Apple Health to track recovery',
+            percentage: healthData?.heartRate
+                ? (healthData.heartRate < 65 ? 20 : healthData.heartRate < 80 ? 40 : 60)
+                : 0,
+            level: healthData?.heartRate
+                ? (healthData.heartRate < 65 ? 'Low' : healthData.heartRate < 80 ? 'Moderate' : 'High')
+                : 'No Data',
+            description: healthData?.heartRate
+                ? `Resting HR: ${healthData.heartRate} bpm`
+                : healthData ? 'No heart rate data available' : 'Connect Apple Health to track recovery',
             icon: 'bed-outline',
         },
         {
             name: 'Sleep Quality',
-            percentage: 0,
-            level: 'No Data',
-            description: 'Connect Apple Health to track sleep',
+            percentage: healthData?.sleep
+                ? (healthData.sleep >= 7 ? 15 : healthData.sleep >= 5 ? 35 : 60)
+                : 0,
+            level: healthData?.sleep
+                ? (healthData.sleep >= 7 ? 'Low' : healthData.sleep >= 5 ? 'Moderate' : 'High')
+                : 'No Data',
+            description: healthData?.sleep
+                ? `${healthData.sleep}h sleep last night`
+                : healthData ? 'No sleep data available' : 'Connect Apple Health to track sleep',
             icon: 'moon-outline',
         },
         {
@@ -316,6 +330,7 @@ export default function InjuryScreen() {
     const [cycleSettings, setCycleSettings] = useState<any>(null);
     const [loggedPeriodDays, setLoggedPeriodDays] = useState<any[]>([]);
     const [recentWorkouts, setRecentWorkouts] = useState<any[]>([]);
+    const [healthData, setHealthData] = useState<any>(null);
 
     // UI states
     const [selectedInjury, setSelectedInjury] = useState<Injury | null>(null);
@@ -368,6 +383,17 @@ export default function InjuryScreen() {
                 today.toISOString().split('T')[0]
             );
             setRecentWorkouts(workouts);
+
+            // Load Apple Health data
+            try {
+                const initialized = await initializeHealthKit();
+                if (initialized) {
+                    const summary = await getTodaysSummary();
+                    setHealthData(summary);
+                }
+            } catch (e) {
+                console.log('Health data not available for injury screen');
+            }
         } catch (error) {
             console.error('Error loading data:', error);
             Alert.alert('Error', 'Failed to load injury data');
@@ -512,7 +538,13 @@ export default function InjuryScreen() {
 
             // Trigger AI plan regeneration for injury adaptation
             try {
-                const result = await aiService.regeneratePlan();
+                let healthDataForAI = null;
+                try {
+                    const { initializeHealthKit, getTodaysSummary } = require('../services/healthService');
+                    const init = await initializeHealthKit();
+                    if (init) healthDataForAI = await getTodaysSummary();
+                } catch (e) {}
+                const result = await aiService.regeneratePlan(healthDataForAI);
                 if (result.regenerated) {
                     Alert.alert('Plan Adapted', `Your workout plan has been modified to work around your ${bodyPart} injury.`);
                 } else {
@@ -604,7 +636,7 @@ export default function InjuryScreen() {
     const currentPhase = cyclePhaseData?.phase || null;
 
     // Generate risk factors based on actual data
-    const riskFactors = generateRiskFactors(injuries, currentPhase, recentWorkouts);
+    const riskFactors = generateRiskFactors(injuries, currentPhase, recentWorkouts, healthData);
 
     // Calculate overall risk score (average of factors with data)
     const factorsWithData = riskFactors.filter(f => f.level !== 'No Data');

@@ -20,12 +20,13 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { authService, cycleService, injuryService, workoutService, aiService } from '../services/api';
 import { calculateCyclePhase, getPhaseColor } from '../utils/cycleHelpers';
+import { initializeHealthKit, getTodaysSummary, isHealthAvailable } from '../services/healthService';
 
 /**
  * Calculate injury risk based on three factors: injury history, hormonal phase, training load.
@@ -122,6 +123,8 @@ export default function HomeScreen() {
     const [nextEvent, setNextEvent] = useState<any>(null);
     const [aiRecommendation, setAiRecommendation] = useState<any>(null);
     const [loadingAI, setLoadingAI] = useState(false);
+    const [healthData, setHealthData] = useState<any>(null);
+    const [healthConnected, setHealthConnected] = useState(false);
 
     /**
      * Reload dashboard data when screen gains focus.
@@ -204,7 +207,7 @@ export default function HomeScreen() {
                 setNextEvent(null);
             }
 
-        // Fetch AI recommendation
+            await loadHealthData();
             await fetchAIRecommendation();
         } catch (error) {
             console.error('Error loading dashboard data:', error);
@@ -218,7 +221,27 @@ export default function HomeScreen() {
         try {
             setLoadingAI(true);
 
-            const plan = await aiService.getCurrentPlan();
+            let plan = await aiService.getCurrentPlan();
+
+            // Auto-regenerate if needed, sending health data
+            if (plan?.needs_regeneration) {
+                console.log('Plan needs regeneration:', plan.regeneration_reason);
+                try {
+                    let healthDataForAI = null;
+                    try {
+                        const summary = await getTodaysSummary();
+                        healthDataForAI = summary;
+                    } catch (e) {}
+                    await aiService.regeneratePlan(healthDataForAI);
+                    // Fetch updated plan after regeneration starts
+                    const updatedPlan = await aiService.getCurrentPlan();
+                    if (updatedPlan?.plan?.weeks) {
+                        plan = updatedPlan;
+                    }
+                } catch (regenError) {
+                    console.log('Auto-regeneration failed, using existing plan');
+                }
+            }
 
             if (!plan?.plan?.weeks) return;
 
@@ -265,6 +288,21 @@ export default function HomeScreen() {
         }
     };
 
+    const loadHealthData = async () => {
+        try {
+            const available = isHealthAvailable();
+            if (!available) return;
+
+            const initialized = await initializeHealthKit();
+            if (!initialized) return;
+
+            setHealthConnected(true);
+            const summary = await getTodaysSummary();
+            setHealthData(summary);
+        } catch (error) {
+            console.log('Health data not available:', error);
+        }
+    };
     /**
      * Get colour for injury risk level.
      */
@@ -415,6 +453,21 @@ export default function HomeScreen() {
                         </>
                     )}
                 </View>
+                {/* Apple Health Status */}
+                {!healthConnected ? (
+                    <TouchableOpacity style={styles.healthBar} onPress={loadHealthData}>
+                        <Ionicons name="fitness-outline" size={22} color={colors.textSecondary} />
+                        <Text style={styles.healthBarText}>{Platform.OS === 'ios' ? 'Connect Apple Health' : 'Connect Health Connect'}</Text>
+                        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                ) : healthData && (
+                    <View style={styles.healthBar}>
+                        <Ionicons name="fitness" size={22} color={colors.sageGreen} />
+                        <Text style={[styles.healthBarText, { color: colors.textPrimary }]}>
+                            {healthData.steps.toLocaleString()} steps  ·  {healthData.distance} km  ·  {healthData.calories} cal
+                        </Text>
+                    </View>
+                )}
 
                 {/* Metrics Grid (2x2 layout) */}
                 <View style={styles.metricsGrid}>
@@ -455,38 +508,35 @@ export default function HomeScreen() {
                         </View>
                     )}
 
-                    {/* Recovery placeholder (future Apple Health integration) */}
                     <View style={styles.metricCard}>
-                        <Text style={styles.metricTitle}>Recovery</Text>
-                        <Text style={styles.metricValue}>--</Text>
-                        <Text style={styles.metricPlaceholder}>Connect watch</Text>
+                        <Text style={styles.metricTitle}>Heart Rate</Text>
+                        <Text style={[styles.metricValue, healthData?.heartRate ? styles.metricValueGreen : {}]}>
+                            {healthData?.heartRate || '--'}
+                        </Text>
+                        <Text style={styles.metricPlaceholder}>
+                            {healthData?.heartRate ? 'bpm' : healthConnected ? 'No data' : 'Connect Health'}
+                        </Text>
                     </View>
 
-                    {/* Sleep placeholder (future Apple Health integration) */}
                     <View style={styles.metricCard}>
                         <Text style={styles.metricTitle}>Sleep</Text>
-                        <Text style={styles.metricValue}>--</Text>
-                        <Text style={styles.metricPlaceholder}>Connect watch</Text>
+                        <Text style={[styles.metricValue, healthData?.sleep ? styles.metricValueGreen : {}]}>
+                            {healthData?.sleep ? `${healthData.sleep}h` : '--'}
+                        </Text>
+                        <Text style={styles.metricPlaceholder}>
+                            {healthData?.sleep ? 'last night' : healthConnected ? 'No data' : 'Connect Health'}
+                        </Text>
                     </View>
+
                 </View>
 
-                {/* Apple Health Integration CTA */}
-                <View style={styles.connectCard}>
-                    <Text style={styles.connectIcon}>📈</Text>
-                    <Text style={styles.connectTitle}>Connect Your Watch</Text>
-                    <Text style={styles.connectDescription}>
-                        Sync HRV, sleep, and recovery data automatically from your fitness tracker
-                    </Text>
-                    <TouchableOpacity style={styles.connectButton}>
-                        <Text style={styles.connectButtonText}>Coming Soon</Text>
-                    </TouchableOpacity>
-                </View>
 
                 <View style={{ height: 100 }} />
             </ScrollView>
         </View>
     );
 }
+
 
 const styles = StyleSheet.create({
     container: {
@@ -709,4 +759,39 @@ const styles = StyleSheet.create({
         marginTop: 8,
         lineHeight: 20,
     },
+    healthStatsRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        gap: 16,
+        marginTop: 12,
+    },
+    healthStat: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: colors.background,
+    },
+    healthBar: {
+        backgroundColor: colors.background,
+        marginHorizontal: 16,
+        marginBottom: 12,
+        paddingHorizontal: 20,
+        paddingVertical: 18,
+        borderRadius: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+        elevation: 2,
+    },
+    healthBarText: {
+        flex: 1,
+        fontSize: 15,
+        color: colors.textSecondary,
+        fontWeight: '500',
+    },
+
 });

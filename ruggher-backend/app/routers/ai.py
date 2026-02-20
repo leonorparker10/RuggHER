@@ -199,6 +199,7 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
 
 @router.post("/generate-plan")
 async def generate_workout_plan(
+        request: dict = None,
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
@@ -271,6 +272,10 @@ async def generate_workout_plan(
         }
         for event in rugby_events
     ]
+    # Extract health data from request
+    health_data = None
+    if request and isinstance(request, dict):
+        health_data = request.get('health_data')
 
     plan = generate_4week_workout_plan(
         user_profile=user_profile,
@@ -279,7 +284,8 @@ async def generate_workout_plan(
         recent_workouts=recent_workouts,
         current_injuries=current_injuries,
         unavailable_days=unavailable_dates,
-        rugby_events=rugby_schedule
+        rugby_events=rugby_schedule,
+        health_data=health_data
     )
 
     # Store cycle phase at generation for change detection
@@ -338,6 +344,7 @@ async def get_current_plan(
 @router.post("/regenerate-plan")
 async def regenerate_workout_plan(
         background_tasks: BackgroundTasks,
+        request: dict = None,
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
@@ -458,6 +465,10 @@ async def regenerate_workout_plan(
         max_retries = 3
         for attempt in range(max_retries):
             try:
+                health_data = None
+                if request and isinstance(request, dict):
+                    health_data = request.get('health_data')
+
                 plan_data = generate_4week_workout_plan(
                     user_profile=user_profile,
                     cycle_phase=cycle_phase,
@@ -465,7 +476,8 @@ async def regenerate_workout_plan(
                     recent_workouts=recent_workouts_data,
                     current_injuries=injuries_data,
                     unavailable_days=unavailable_dates,
-                    rugby_events=rugby_schedule
+                    rugby_events=rugby_schedule,
+                    health_data=health_data
                 )
 
                 if plan_data.get("weeks") and any(week.get("days") for week in plan_data["weeks"]):
