@@ -83,6 +83,10 @@ export default function SignupScreen({ navigation }: any) {
             Alert.alert('Error', 'Please agree to the Terms and Conditions');
             return;
         }
+        if (!email.includes('@')) {
+            Alert.alert('Error', 'Please enter a valid email address');
+            return;
+        }
 
         if (password !== confirmPassword) {
             Alert.alert('Error', 'Passwords do not match');
@@ -137,6 +141,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput
                     style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
                     placeholder="First Name"
                     value={firstName}
                     onChangeText={setFirstName}
@@ -145,6 +150,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput
                     style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
                     placeholder="Last Name"
                     value={lastName}
                     onChangeText={setLastName}
@@ -153,6 +159,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput
                     style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
                     placeholder="Email"
                     value={email}
                     onChangeText={setEmail}
@@ -163,7 +170,8 @@ export default function SignupScreen({ navigation }: any) {
                 <View>
                     <TextInput
                         style={styles.input}
-                        placeholder="Password"
+                        placeholderTextColor={colors.textSecondary}
+                    placeholder="Password"
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry
@@ -173,6 +181,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput
                     style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
                     placeholder="Confirm Password"
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
@@ -181,6 +190,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput
                     style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
                     placeholder="Date of Birth (DD/MM/YYYY)"
                     value={dateOfBirth}
                     onChangeText={setDateOfBirth}
@@ -191,14 +201,16 @@ export default function SignupScreen({ navigation }: any) {
                 <View style={styles.rowInputs}>
                     <TextInput
                         style={[styles.input, styles.halfInput]}
-                        placeholder="Height (cm)"
+                        placeholderTextColor={colors.textSecondary}
+                    placeholder="Height (cm)"
                         value={height}
                         onChangeText={setHeight}
                         keyboardType="numeric"
                     />
                     <TextInput
                         style={[styles.input, styles.halfInput]}
-                        placeholder="Weight (kg)"
+                        placeholderTextColor={colors.textSecondary}
+                    placeholder="Weight (kg)"
                         value={weight}
                         onChangeText={setWeight}
                         keyboardType="numeric"
@@ -283,6 +295,7 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
+        color: colors.textPrimary,
     },
     scrollContent: {
         padding: 20,
@@ -307,6 +320,7 @@ const styles = StyleSheet.create({
         marginBottom: 16,
         fontSize: 16,
         backgroundColor: colors.background,
+        color: colors.textPrimary,
     },
     passwordHint: {
         fontSize: 12,
@@ -332,6 +346,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         backgroundColor: colors.background,
+        color: colors.textPrimary,
     },
     dropdownText: {
         fontSize: 16,

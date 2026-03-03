@@ -29,7 +29,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Backend API base URL
 import { API_BASE_URL } from '../config/api';
 const API_URL = API_BASE_URL;
 
@@ -101,7 +100,7 @@ export const authService = {
     if (!response.ok) {
       const error = await response.json();
       console.log('Backend error:', error);
-      throw new Error(error.detail || 'Signup failed');
+      throw new Error(typeof error.detail === 'string' ? error.detail : JSON.stringify(error.detail) || 'Signup failed');
     }
 
     const data = await response.json();
@@ -132,7 +131,10 @@ export const authService = {
     if (!response.ok) {
       const error = await response.json();
       console.log('Error response:', error);
-      throw new Error('Login failed');
+      if (response.status === 403) {
+        throw new Error('EMAIL_NOT_VERIFIED');
+      }
+      throw new Error(error.detail || 'Login failed');
     }
 
     const data = await response.json();

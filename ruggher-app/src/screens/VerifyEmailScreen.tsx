@@ -7,6 +7,8 @@ import {
     StyleSheet,
     Alert,
     ActivityIndicator,
+    Keyboard,
+    TouchableWithoutFeedback,
 } from 'react-native';
 import { CommonActions } from '@react-navigation/native';
 import { colors } from '../theme/colors';
@@ -97,7 +99,8 @@ export default function VerifyEmailScreen({ route, navigation }: any) {
     };
 
     return (
-        <View style={styles.container}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+            <View style={styles.container}>
             <Text style={styles.title}>Verify Your Email</Text>
             <Text style={styles.subtitle}>
                 We've sent a 6-digit code to{'\n'}
@@ -134,16 +137,24 @@ export default function VerifyEmailScreen({ route, navigation }: any) {
                 </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-                style={styles.resendButton}
-                onPress={handleResend}
-                disabled={resending}
-            >
-                <Text style={styles.resendText}>
-                    {resending ? 'Sending...' : "Didn't receive a code? Resend"}
-                </Text>
-            </TouchableOpacity>
-        </View>
+                <TouchableOpacity
+                    style={styles.resendButton}
+                    onPress={handleResend}
+                    disabled={resending}
+                >
+                    <Text style={styles.resendText}>
+                        {resending ? 'Sending...' : "Didn't receive a code? Resend"}
+                    </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={styles.backButton}
+                    onPress={() => navigation.navigate('Login')}
+                >
+                    <Text style={styles.backText}>Back to Login</Text>
+                </TouchableOpacity>
+            </View>
+        </TouchableWithoutFeedback>
     );
 }
 
@@ -217,5 +228,14 @@ const styles = StyleSheet.create({
         color: colors.sageGreen,
         fontSize: 14,
         fontWeight: '600',
+    },
+    backButton: {
+        padding: 12,
+        alignItems: 'center',
+        marginTop: 8,
+    },
+    backText: {
+        color: colors.textSecondary,
+        fontSize: 14,
     },
 });

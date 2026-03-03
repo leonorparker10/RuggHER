@@ -73,6 +73,10 @@ export default function LoginScreen({ navigation }: any) {
                 );
             }
         } catch (error: any) {
+            if (error.message === 'EMAIL_NOT_VERIFIED') {
+                navigation.navigate('VerifyEmail', { email });
+                return;
+            }
             const message = error.message || 'Login failed. Please try again.';
             Alert.alert('Login Failed', message);
         } finally {
