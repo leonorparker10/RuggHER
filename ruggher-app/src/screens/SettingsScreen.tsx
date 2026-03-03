@@ -285,6 +285,8 @@ export default function SettingsScreen({ navigation }: Props) {
                     </TouchableOpacity>
                 </View>
 
+                <Text style={styles.copyright}>© 2026 Leonor Parker. All rights reserved.</Text>
+
                 <View style={{ height: 40 }} />
             </ScrollView>
         </View>
@@ -420,5 +422,11 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: '#E74C3C',
         marginLeft: 8,
+    },
+    copyright: {
+        textAlign: 'center',
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 24,
     },
 });

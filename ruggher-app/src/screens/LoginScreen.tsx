@@ -152,6 +152,8 @@ export default function LoginScreen({ navigation }: any) {
                         <Text style={styles.signupLink}>Sign up</Text>
                     </TouchableOpacity>
                 </View>
+
+                <Text style={styles.copyright}>© 2026 Leonor Parker. All rights reserved.</Text>
             </View>
         </KeyboardAvoidingView>
     );
@@ -240,5 +242,11 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: colors.sageGreen,
         fontWeight: '600',
+    },
+    copyright: {
+        textAlign: 'center',
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 24,
     },
 });
