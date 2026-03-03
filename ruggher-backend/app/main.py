@@ -72,3 +72,9 @@ def health_check(db: Session = Depends(get_db)):
         return {"status": "healthy", "database": "connected"}
     except Exception as e:
         return {"status": "unhealthy", "error": str(e)}
+
+
+@app.on_event("startup")
+def on_startup():
+    """Create database tables on startup if they don't exist."""
+    models.Base.metadata.create_all(bind=engine)
