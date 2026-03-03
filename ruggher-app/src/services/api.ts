@@ -29,8 +29,9 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Backend API base URL (local development server)
-const API_URL = 'http://192.168.0.187:8000';
+// Backend API base URL
+import { API_BASE_URL } from '../config/api';
+const API_URL = API_BASE_URL;
 
 /**
  * Retrieve JWT authentication token from AsyncStorage.

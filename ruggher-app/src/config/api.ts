@@ -1,8 +1,11 @@
 // src/config/api.ts
 
-const LOCAL_IP = "192.168.0.187"; // Mac's IP address
+// Production API URL (Render deployment)
+export const API_BASE_URL = "https://ruggher-backend.onrender.com";
 
-export const API_BASE_URL = `http://${LOCAL_IP}:8000`;
+// Local development (uncomment when working locally)
+// const LOCAL_IP = "192.168.0.187";
+// export const API_BASE_URL = `http://${LOCAL_IP}:8000`;
 
 export const API_ENDPOINTS = {
     // Auth
