@@ -46,3 +46,4 @@ yarn-error.*
 
 # macOS
 .DS_Store
+*.save
