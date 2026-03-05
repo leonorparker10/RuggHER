@@ -128,7 +128,7 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
         if len(current_injuries) > 0:
             reasons.append("new injury")
 
-    
+
 
     # Check 2: Recovered injuries since last plan
     recent_recoveries = db.query(models.Injury).filter(
