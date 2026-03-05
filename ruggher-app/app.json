@@ -27,7 +27,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/ruggher-logo.png",
+        "foregroundImage": "./assets/ruggher-adaptive-icon.png",
         "backgroundColor": "#F5F5F5"
       },
       "splash": {

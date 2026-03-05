@@ -1805,7 +1805,7 @@ const styles = StyleSheet.create({
         borderTopRightRadius: 24,
         padding: 20,
         flex: 1,
-        maxHeight: '85%',
+        maxHeight: '90%',
     },
     modalHeader: {
         flexDirection: 'row',
