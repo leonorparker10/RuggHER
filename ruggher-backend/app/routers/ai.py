@@ -111,12 +111,22 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
 
     plan_created = current_plan.created_at
 
-    # Check 1: New injuries since last plan
-    recent_injuries = db.query(models.Injury).filter(
+    # Check 1: Any current injuries not reflected in plan
+    current_injuries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
-        models.Injury.date_occurred >= plan_created.date(),
         models.Injury.status == 'current'
-    ).count()
+    ).all()
+
+    # Check if plan knows about these injuries
+    try:
+        plan_data = json.loads(current_plan.plan_data)
+        plan_injuries = plan_data.get("injuries_at_generation", [])
+        current_injury_names = [i.name for i in current_injuries]
+        if set(current_injury_names) != set(plan_injuries):
+            reasons.append("injury changes")
+    except:
+        if len(current_injuries) > 0:
+            reasons.append("new injury")
 
     if recent_injuries > 0:
         reasons.append("new injury")
@@ -284,6 +294,7 @@ async def generate_workout_plan(
 
     # Store cycle phase at generation for change detection
     plan["cycle_phase_at_generation"] = cycle_phase
+    plan["injuries_at_generation"] = [i["name"] for i in current_injuries]
 
     workout_plan = models.WorkoutPlan(
         user_id=current_user["id"],
@@ -482,6 +493,7 @@ async def regenerate_workout_plan(
                         bg_db.delete(old_plan)
 
                     plan_data["cycle_phase_at_generation"] = cycle_phase
+                    plan_data["injuries_at_generation"] = [i["name"] for i in injuries_data]
 
                     new_plan = models.WorkoutPlan(
                         user_id=user_id,
