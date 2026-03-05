@@ -556,7 +556,7 @@ export default function CycleScreen({ navigation }: Props) {
             </ScrollView>
 
             {/* Calendar Modal */}
-            <Modal visible={showCalendarModal} transparent animationType="fade" onRequestClose={handleCloseCalendar}>
+            <Modal statusBarTranslucent={true} visible={showCalendarModal} transparent animationType="fade" onRequestClose={handleCloseCalendar}>
                 <View style={styles.centredModalOverlay}>
                     <View style={styles.calendarModalCentred}>
                         <View style={styles.calendarModalHeader}>
@@ -631,7 +631,7 @@ export default function CycleScreen({ navigation }: Props) {
             </Modal>
 
             {/* Settings Modal */}
-            <Modal visible={showSettingsModal} transparent animationType="fade" onRequestClose={() => setShowSettingsModal(false)}>
+            <Modal statusBarTranslucent={true} visible={showSettingsModal} transparent animationType="fade" onRequestClose={() => setShowSettingsModal(false)}>
                 <TouchableWithoutFeedback onPress={() => Keyboard.dismiss()}>
                     <View style={styles.centredModalOverlay}>
                         <TouchableWithoutFeedback onPress={() => {}}>
@@ -643,7 +643,7 @@ export default function CycleScreen({ navigation }: Props) {
                                     </TouchableOpacity>
                                 </View>
 
-                                <View style={styles.settingsContent}>
+                                <ScrollView style={styles.settingsContent}>
                                     <View style={styles.inputGroup}>
                                         <Text style={styles.inputLabel}>Average Cycle Length (days)</Text>
                                         <TextInput
@@ -677,7 +677,7 @@ export default function CycleScreen({ navigation }: Props) {
                                     <TouchableOpacity style={styles.saveButton} onPress={handleSaveSettings}>
                                         <Text style={styles.saveButtonText}>Save Settings</Text>
                                     </TouchableOpacity>
-                                </View>
+                                </ScrollView>
                             </View>
                         </TouchableWithoutFeedback>
                     </View>
@@ -739,7 +739,7 @@ const styles = StyleSheet.create({
     legendText: { fontSize: 14, color: colors.textPrimary },
     predictedLegendDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: colors.menstrual, borderStyle: 'dashed', marginRight: 8 },
     todayLegendDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: colors.black, marginRight: 8 },
-    settingsModal: { backgroundColor: colors.background, borderRadius: 20, width: '85%', overflow: 'hidden' },
+    settingsModal: { backgroundColor: colors.background, borderRadius: 20, width: '85%', maxHeight: '80%', overflow: 'hidden' },
     settingsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 20, borderBottomWidth: 1, borderBottomColor: colors.lightGray },
     settingsTitle: { fontSize: 22, fontWeight: 'bold', color: colors.textPrimary },
     settingsContent: { padding: 20 },

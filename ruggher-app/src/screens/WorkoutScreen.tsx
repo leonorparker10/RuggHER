@@ -102,6 +102,7 @@ type GymExercise = {
 export default function WorkoutScreen() {
     // Calendar states
     const [loading, setLoading] = useState(true);
+    const [regenerating, setRegenerating] = useState(false);
     const [initialLoad, setInitialLoad] = useState(true);
     const [weekOffset, setWeekOffset] = useState(0); // 0 = current week, -1 = last week, +1 = next week
     const [weekData, setWeekData] = useState<WorkoutDay[]>([]);
@@ -287,6 +288,7 @@ export default function WorkoutScreen() {
             Alert.alert('Error', 'Failed to load workout data');
         } finally {
             setLoading(false);
+            setRegenerating(false);
             setInitialLoad(false);
         }
     };
@@ -438,7 +440,7 @@ export default function WorkoutScreen() {
             setSubmitting(false);
             Alert.alert('Success', `${rugbyEventType} added successfully!`);
             cachedAiPlan.current = null;
-            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
+            setRegenerating(true);
             setRugbyModalVisible(false);
             setRugbyDate('');
             setRugbyTime('');
@@ -447,7 +449,13 @@ export default function WorkoutScreen() {
             setRugbyDuration('');
             setRugbyWarmupTime('');
             setRugbyKickoffTime('');
-            loadWeekData();
+            aiService.regeneratePlan().then(() => {
+                cachedAiPlan.current = null;
+                loadWeekData();
+            }).catch(() => {
+                setRegenerating(false);
+                console.log('Plan regeneration failed');
+            });
         }  catch (error: any) {
             setSubmitting(false);
             console.error('Error adding rugby event:', error);
@@ -521,7 +529,7 @@ export default function WorkoutScreen() {
             setGymNotes('');
             setSelectedWorkoutType(null);
             setModalVisible(false);
-            loadWeekData();
+
         } catch (error) {
             console.error('Error logging gym:', error);
             Alert.alert('Error', 'Failed to log gym session');
@@ -603,9 +611,15 @@ export default function WorkoutScreen() {
         try {
             const result = await workoutService.skipWorkout(workoutId);
             Alert.alert('Workout Skipped', result.message);
-            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
+            setRegenerating(true);
+            aiService.regeneratePlan().then(() => {
+                cachedAiPlan.current = null;
+                loadWeekData();
+            }).catch(() => {
+                setRegenerating(false);
+                console.log('Plan regeneration failed');
+            });
             setModalVisible(false);
-            loadWeekData();
         } catch (error) {
             console.error('Error skipping workout:', error);
             Alert.alert('Error', 'Failed to skip workout');
@@ -647,9 +661,15 @@ export default function WorkoutScreen() {
         try {
             const result = await workoutService.skipRugbyEvent(eventId);
             Alert.alert(`${eventType} Cancelled`, result.message);
-            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
+            setRegenerating(true);
+            aiService.regeneratePlan().then(() => {
+                cachedAiPlan.current = null;
+                loadWeekData();
+            }).catch(() => {
+                setRegenerating(false);
+                console.log('Plan regeneration failed');
+            });;
             setModalVisible(false);
-            loadWeekData();
         } catch (error) {
             console.error('Error skipping rugby event:', error);
             Alert.alert('Error', 'Failed to cancel rugby event');
@@ -699,10 +719,16 @@ export default function WorkoutScreen() {
     };
 
     // Loading state
-    if (loading) {
+    if (loading || regenerating) {
         return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 40 }]}>
                 <ActivityIndicator size="large" color={colors.sageGreen} />
+                <Text style={{ fontSize: 18, fontWeight: '600', color: colors.textPrimary, marginTop: 20, textAlign: 'center' }}>
+                    {regenerating ? 'Updating your workout plan...' : 'Loading workouts...'}
+                </Text>
+                <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 8, textAlign: 'center' }}>
+                    {regenerating ? 'Adapting to your latest changes' : 'Getting your week ready'}
+                </Text>
             </View>
         );
     }
@@ -839,7 +865,7 @@ export default function WorkoutScreen() {
             </ScrollView>
 
             {/* Day Detail Modal - Shows workouts and rugby events for selected day */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="slide"
                 transparent={true}
                 visible={modalVisible}
@@ -1185,7 +1211,7 @@ export default function WorkoutScreen() {
             </Modal>
 
             {/* Workout Type Selection Modal (Run or Gym) */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="fade"
                 transparent={true}
                 visible={workoutTypeSelection}
@@ -1223,7 +1249,7 @@ export default function WorkoutScreen() {
 
 
             {/* Add Rugby Event Modal */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="fade"
                 transparent={true}
                 visible={rugbyModalVisible}
@@ -1378,7 +1404,7 @@ export default function WorkoutScreen() {
 
             {/* Log Run Modal */}
             {selectedWorkoutType === 'Run' && (
-                <Modal
+                <Modal statusBarTranslucent={true}
                     animationType="fade"
                     transparent={true}
                     visible={logWorkoutModalVisible}
@@ -1452,7 +1478,7 @@ export default function WorkoutScreen() {
 
             {/* Log Gym Modal */}
             {selectedWorkoutType === 'Gym' && (
-                <Modal
+                <Modal statusBarTranslucent={true}
                     animationType="fade"
                     transparent={true}
                     visible={logWorkoutModalVisible}
@@ -2359,12 +2385,12 @@ const styles = StyleSheet.create({
         padding: 16,
         borderRadius: 14,
         borderWidth: 1.5,
-        borderColor: colors.softPink+ '80',
+        borderColor: colors.softPink + '80',
         shadowColor: colors.softPink,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.1,
         shadowRadius: 6,
-        elevation: 3,
+        elevation: 0,
     },
     aiCardTopRow: {
         flexDirection: 'row',

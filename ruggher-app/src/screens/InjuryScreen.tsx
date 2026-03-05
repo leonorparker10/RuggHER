@@ -859,7 +859,7 @@ export default function InjuryScreen() {
             </ScrollView>
 
             {/* Injury Detail Modal */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="fade"
                 transparent={true}
                 visible={modalVisible}
@@ -957,7 +957,7 @@ export default function InjuryScreen() {
             </Modal>
 
             {/* Add Injury Modal */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="fade"
                 transparent={true}
                 visible={addInjuryModalVisible}

@@ -474,7 +474,7 @@ export default function HomeScreen() {
                     {/* Weekly workout count */}
                     <TouchableOpacity
                         style={styles.metricCard}
-                        onPress={() => navigation.navigate('Workouts' as never)}
+                        onPress={() => navigation.navigate('Calendar' as never)}
                     >
                         <Text style={styles.metricTitle}>This Week</Text>
                         <Text style={[styles.metricValue, styles.metricValueGreen]}>

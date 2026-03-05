@@ -234,7 +234,7 @@ export default function SignupScreen({ navigation }: any) {
 
                 {showPositions && (
                     <View style={styles.dropdownList}>
-                        <ScrollView style={styles.dropdownScroll}>
+                        <ScrollView style={styles.dropdownScroll} nestedScrollEnabled={true}>
                             {RUGBY_POSITIONS.map((position) => (
                                 <TouchableOpacity
                                     key={position}

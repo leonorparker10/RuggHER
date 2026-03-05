@@ -10,7 +10,6 @@
     "splash": {
       "image": "./assets/ruggher-loading.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F5F5F5"
     },
     "ios": {
       "supportsTablet": true,
@@ -36,7 +35,7 @@
         "resizeMode": "contain",
         "backgroundColor": "#F5F5F5"
       },
-      "edgeToEdgeEnabled": true,
+      "edgeToEdgeEnabled": false,
       "predictiveBackGestureEnabled": false,
       "package": "com.leonorparker.ruggherapp"
     },

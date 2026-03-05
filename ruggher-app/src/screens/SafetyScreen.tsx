@@ -497,7 +497,7 @@ Please respond ASAP!`;
             </ScrollView>
 
             {/* Add Contact Modal */}
-            <Modal
+            <Modal statusBarTranslucent={true}
                 animationType="fade"
                 transparent={true}
                 visible={addContactModalVisible}

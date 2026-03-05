@@ -17,6 +17,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 
 import HomeScreen from '../screens/HomeScreen';
@@ -33,6 +34,7 @@ const Tab = createBottomTabNavigator();
  * Icon-only tabs with sage green active state and grey inactive state.
  */
 export default function TabNavigator() {
+    const insets = useSafeAreaInsets();
     return (
         <Tab.Navigator
             id="MainTabs"
@@ -45,9 +47,9 @@ export default function TabNavigator() {
                     backgroundColor: colors.background,
                     borderTopWidth: 1,
                     borderTopColor: colors.lightGray,
-                    paddingBottom: 20,                           // Extra padding for iOS safe area
+                    paddingBottom: Math.max(insets.bottom, 10),
                     paddingTop: 8,
-                    height: 70,
+                    height: 60 + Math.max(insets.bottom, 10),
                 },
             }}
         >
