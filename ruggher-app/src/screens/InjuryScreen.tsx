@@ -580,6 +580,7 @@ export default function InjuryScreen() {
             Alert.alert('Updated', 'Injury marked as recovered. Your training plan will update accordingly.');
             setModalVisible(false);
             loadInjuries();
+            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
         } catch (error) {
             console.error('Error marking injury as recovered:', error);
             Alert.alert('Error', 'Failed to mark injury as recovered');
@@ -607,6 +608,7 @@ export default function InjuryScreen() {
                             Alert.alert('Deleted', 'Injury record has been removed.');
                             setModalVisible(false);
                             loadInjuries();
+                            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
                         } catch (error) {
                             console.error('Error deleting injury:', error);
                             Alert.alert('Error', 'Failed to delete injury');

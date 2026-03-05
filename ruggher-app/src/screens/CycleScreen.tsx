@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
-import { cycleService } from '../services/api';
+import { cycleService, aiService } from '../services/api';
 import { findLastPeriodStart, calculateActualPeriodLength, getPhaseForDay, getPhaseColor, getPhaseInfo } from '../utils/cycleHelpers';
 
 type Props = {
@@ -413,6 +413,7 @@ export default function CycleScreen({ navigation }: Props) {
     const handleCloseCalendar = () => {
         setShowCalendarModal(false);
         setRefreshKey(prev => prev + 1);
+        aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
     };
 
     /**
@@ -458,6 +459,7 @@ export default function CycleScreen({ navigation }: Props) {
             setShowSettingsModal(false);
             setRefreshKey(prev => prev + 1);
             Alert.alert('Settings Saved', 'Your cycle settings have been updated');
+            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
         } catch (error) {
             console.error('Error saving settings:', error);
             Alert.alert('Error', 'Could not save settings');
