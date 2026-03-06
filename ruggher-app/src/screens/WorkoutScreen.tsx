@@ -1116,7 +1116,7 @@ export default function WorkoutScreen() {
                                                         exercises.push(line);
                                                     } else if (/^\d+\./.test(line)) {
                                                         exercises.push(line.replace(/^\d+\.\s*/, ''));
-                                                    } else if (line.includes(':') && line.length > 10) {
+                                                    } else if (/^\d+[\.\)]/.test(line) || (line.includes(':') && line.length > 10 && !lower.startsWith('focus') && !lower.startsWith('prioritise') && !lower.startsWith('game') && !lower.startsWith('today'))) {
                                                         exercises.push(line);
                                                     }
                                                 });
@@ -1176,12 +1176,14 @@ export default function WorkoutScreen() {
                                                     {exercises.length > 0 && (
                                                         <>
                                                             <View style={styles.aiDivider} />
-                                                            <Text style={styles.aiExerciseListTitle}>Exercises</Text>
+                                                            <Text style={styles.aiExerciseListTitle}>
+                                                                {selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery' ? 'Details' : 'Exercises'}
+                                                            </Text>
                                                             {exercises.map((exercise, index) => {
                                                                 const { name, setsInfo, extraInfo } = parseExercise(exercise);
                                                                 return (
                                                                     <View key={index} style={[styles.aiExerciseItem, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
-                                                                        <Text style={styles.aiExerciseName}>{name}</Text>
+                                                                        <Text style={[styles.aiExerciseName, (selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery') && { fontWeight: 'normal' }]}>{name}</Text>
                                                                         {setsInfo ? <Text style={styles.aiExerciseSets}>{setsInfo}</Text> : null}
                                                                         {extraInfo ? <Text style={styles.aiExerciseExtra}>{extraInfo}</Text> : null}
                                                                     </View>
@@ -1197,6 +1199,10 @@ export default function WorkoutScreen() {
                                                             <Text style={styles.aiSectionBold}>Cool Down</Text>
                                                             <Text style={styles.aiSectionText}>{coolDown}</Text>
                                                         </>
+                                                    )}
+                                                    {/* Fallback: show full details if nothing was parsed */}
+                                                    {!warmUp && exercises.length === 0 && !coolDown && (
+                                                        <Text style={styles.aiSectionText}>{details}</Text>
                                                     )}
                                                 </View>
 
