@@ -4,6 +4,8 @@ from datetime import datetime, timedelta
 
 genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
 
+model = genai.GenerativeModel('gemini-2.5-flash')
+
 def generate_4week_workout_plan(
         user_profile: dict,
         cycle_phase: str,
