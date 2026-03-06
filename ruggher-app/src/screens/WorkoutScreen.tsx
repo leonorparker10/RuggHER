@@ -1105,17 +1105,21 @@ export default function WorkoutScreen() {
                                         let coolDown = '';
                                         const exercises: string[] = [];
 
-                                        lines.forEach((line: string) => {
-                                            if (line.toLowerCase().startsWith('warm-up:') || line.toLowerCase().startsWith('warm up:')) {
-                                                warmUp = line.replace(/^warm-?\s*up:\s*/i, '');
-                                            } else if (line.toLowerCase().startsWith('cool-down:') || line.toLowerCase().startsWith('cool down:')) {
-                                                coolDown = line.replace(/^cool-?\s*down:\s*/i, '');
-                                            } else if (line.toLowerCase().startsWith('workout:')) {
-                                                // skip
-                                            } else if (/^\d+\./.test(line)) {
-                                                exercises.push(line.replace(/^\d+\.\s*/, ''));
-                                            }
-                                        });
+                                                lines.forEach((line: string) => {
+                                                    const lower = line.toLowerCase();
+                                                    if (lower.startsWith('warm-up') || lower.startsWith('warm up')) {
+                                                        warmUp = line.replace(/^warm-?\s*up[:\s(]*/i, '').replace(/\)$/, '');
+                                                    } else if (lower.startsWith('cool-down') || lower.startsWith('cool down') || lower.startsWith('dynamic cool')) {
+                                                        coolDown = line.replace(/^(dynamic\s+)?cool-?\s*down[:\s(]*/i, '').replace(/\)$/, '');
+                                                    } else if (lower.startsWith('workout:') || lower.startsWith('focus on') || lower.startsWith('prioritise')) {
+                                                        // general instruction - add as exercise
+                                                        exercises.push(line);
+                                                    } else if (/^\d+\./.test(line)) {
+                                                        exercises.push(line.replace(/^\d+\.\s*/, ''));
+                                                    } else if (line.includes(':') && line.length > 10) {
+                                                        exercises.push(line);
+                                                    }
+                                                });
 
                                         const parseExercise = (exerciseLine: string) => {
                                             const colonIndex = exerciseLine.indexOf(':');

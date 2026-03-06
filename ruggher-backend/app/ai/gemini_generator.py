@@ -3,7 +3,6 @@ import google.generativeai as genai
 from datetime import datetime, timedelta
 
 genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-model = genai.GenerativeModel('gemini-2.5-flash')
 
 def generate_4week_workout_plan(
         user_profile: dict,
@@ -73,10 +72,10 @@ def generate_4week_workout_plan(
 
     # Cycle-specific intensity guidance
     cycle_intensity_guide = {
-        'Menstrual': 'REDUCE intensity to 60-75% of max. Prioritize technique, mobility, light skills. Avoid heavy lifting.',
-        'Follicular': 'OPTIMAL for high intensity! 85-100% efforts. Best time for strength gains and speed work.',
-        'Ovulation': 'PEAK PERFORMANCE window! 90-100% max efforts. Schedule hardest sessions here.',
-        'Luteal': 'MODERATE intensity 70-85%. Focus on endurance and technique. Extend recovery between hard sessions.',
+        'Menstrual': 'LOW intensity ONLY (60-75% max). Mark ALL workouts as "low" intensity. Focus on yoga, walking, light stretching, gentle mobility, and technique-only skills. NO heavy lifting, NO sprinting, NO high-intensity intervals. Recovery is the priority.',
+        'Follicular': 'HIGH intensity (85-100% max). Mark workouts as "high" intensity. Best time for strength gains, speed work, heavy lifting, and pushing limits. Schedule the hardest sessions here.',
+        'Ovulation': 'PEAK/HIGH intensity (90-100% max). Mark workouts as "high" intensity. Peak power and performance window. Schedule personal bests, max effort sprints, and heaviest lifting sessions here. Note: warm up thoroughly due to increased ligament laxity.',
+        'Luteal': 'MODERATE intensity (70-85% max). Mark workouts as "moderate" intensity. Focus on steady endurance, technique refinement, and moderate strength work. Reduce volume in final days before period. No max efforts.',
         'Not tracked': 'Use moderate intensity 75-85% as default with adequate recovery.'
     }
 
