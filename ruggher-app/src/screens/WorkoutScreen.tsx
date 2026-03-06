@@ -152,8 +152,10 @@ export default function WorkoutScreen() {
      */
     useFocusEffect(
         React.useCallback(() => {
-            // Always fetch fresh AI plan on screen focus (background regen may have completed)
+            // Always fetch fresh data on screen focus
             cachedAiPlan.current = null;
+            cachedLoggedDays.current = null;
+            cachedSettings.current = null;
             loadWeekData();
         }, [weekOffset])
     );
@@ -643,6 +645,7 @@ export default function WorkoutScreen() {
                             await workoutService.deleteWorkout(workoutId);
                             Alert.alert('Deleted', 'Workout deleted successfully');
                             setModalVisible(false);
+                            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
                             loadWeekData();
                         } catch (error) {
                             console.error('Error deleting workout:', error);
@@ -693,6 +696,7 @@ export default function WorkoutScreen() {
                             await workoutService.deleteRugbyEvent(eventId);
                             Alert.alert('Deleted', 'Rugby event deleted successfully');
                             setModalVisible(false);
+                            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
                             loadWeekData();
                         } catch (error) {
                             console.error('Error deleting rugby event:', error);

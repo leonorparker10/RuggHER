@@ -134,7 +134,7 @@ CONSTRAINTS & FIXED SCHEDULE:
 - Recent Pattern: {skip_pattern}
 
 RUGBY EVENT SCHEDULING RULES:
-1. If Match scheduled: That day must be "rest" type with title referencing match day (e.g. "Match Day - vs Opponent"). Schedule REST day before match, ACTIVE RECOVERY day after.
+1. If Match scheduled: That day must be "rest" type with title "Match Day". Schedule REST day before match, ACTIVE RECOVERY day after.
 2. If Rugby Training scheduled: That day must be "rest" type with title referencing training (e.g. "Rugby Training Session"). Do NOT schedule any additional gym/run workout on rugby training days.
 3. CRITICAL: NEVER schedule a gym, run, or skills workout on any day that has a rugby match or rugby training session. The rugby event IS the activity for that day.
 4. Week before match: Taper intensity to 70-80%, increase speed work
