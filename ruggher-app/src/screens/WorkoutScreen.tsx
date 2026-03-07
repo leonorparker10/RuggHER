@@ -145,6 +145,19 @@ export default function WorkoutScreen() {
     const cachedLoggedDays = React.useRef<any>(null);
     const cachedAiPlan = React.useRef<any>(null);
     const cachedUnavailable = React.useRef<any>(null);
+    const waitForNewPlan = async (oldPlanId?: number, maxWait = 30000) => {
+        const start = Date.now();
+        while (Date.now() - start < maxWait) {
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            try {
+                const plan = await aiService.getCurrentPlan();
+                if (plan?.plan_id && plan.plan_id !== oldPlanId && plan.plan?.weeks?.some((w: any) => w.days?.length > 0)) {
+                    return plan;
+                }
+            } catch (e) {}
+        }
+        return null;
+    };
 
 
     /**
@@ -451,9 +464,13 @@ export default function WorkoutScreen() {
             setRugbyDuration('');
             setRugbyWarmupTime('');
             setRugbyKickoffTime('');
+            const currentPlanId = cachedAiPlan.current?.plan_id;
+            cachedAiPlan.current = null;
             aiService.regeneratePlan().then(() => {
-                cachedAiPlan.current = null;
-                loadWeekData();
+                waitForNewPlan(currentPlanId).then(() => {
+                    cachedAiPlan.current = null;
+                    loadWeekData();
+                });
             }).catch(() => {
                 setRegenerating(false);
                 console.log('Plan regeneration failed');
@@ -614,9 +631,13 @@ export default function WorkoutScreen() {
             const result = await workoutService.skipWorkout(workoutId);
             Alert.alert('Workout Skipped', result.message);
             setRegenerating(true);
+            const currentPlanId = cachedAiPlan.current?.plan_id;
+            cachedAiPlan.current = null;
             aiService.regeneratePlan().then(() => {
-                cachedAiPlan.current = null;
-                loadWeekData();
+                waitForNewPlan(currentPlanId).then(() => {
+                    cachedAiPlan.current = null;
+                    loadWeekData();
+                });
             }).catch(() => {
                 setRegenerating(false);
                 console.log('Plan regeneration failed');
@@ -645,8 +666,18 @@ export default function WorkoutScreen() {
                             await workoutService.deleteWorkout(workoutId);
                             Alert.alert('Deleted', 'Workout deleted successfully');
                             setModalVisible(false);
-                            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
-                            loadWeekData();
+                            setRegenerating(true);
+                            const currentPlanId = cachedAiPlan.current?.plan_id;
+                            cachedAiPlan.current = null;
+                            aiService.regeneratePlan().then(() => {
+                                waitForNewPlan(currentPlanId).then(() => {
+                                    cachedAiPlan.current = null;
+                                    loadWeekData();
+                                });
+                            }).catch(() => {
+                                setRegenerating(false);
+                                console.log('Plan regeneration failed');
+                            });
                         } catch (error) {
                             console.error('Error deleting workout:', error);
                             Alert.alert('Error', 'Failed to delete workout');
@@ -665,13 +696,17 @@ export default function WorkoutScreen() {
             const result = await workoutService.skipRugbyEvent(eventId);
             Alert.alert(`${eventType} Cancelled`, result.message);
             setRegenerating(true);
+            const currentPlanId = cachedAiPlan.current?.plan_id;
+            cachedAiPlan.current = null;
             aiService.regeneratePlan().then(() => {
-                cachedAiPlan.current = null;
-                loadWeekData();
+                waitForNewPlan(currentPlanId).then(() => {
+                    cachedAiPlan.current = null;
+                    loadWeekData();
+                });
             }).catch(() => {
                 setRegenerating(false);
                 console.log('Plan regeneration failed');
-            });;
+            });
             setModalVisible(false);
         } catch (error) {
             console.error('Error skipping rugby event:', error);
@@ -696,8 +731,18 @@ export default function WorkoutScreen() {
                             await workoutService.deleteRugbyEvent(eventId);
                             Alert.alert('Deleted', 'Rugby event deleted successfully');
                             setModalVisible(false);
-                            aiService.regeneratePlan().catch(() => console.log('Plan regeneration queued'));
-                            loadWeekData();
+                            setRegenerating(true);
+                            const currentPlanId = cachedAiPlan.current?.plan_id;
+                            cachedAiPlan.current = null;
+                            aiService.regeneratePlan().then(() => {
+                                waitForNewPlan(currentPlanId).then(() => {
+                                    cachedAiPlan.current = null;
+                                    loadWeekData();
+                                });
+                            }).catch(() => {
+                                setRegenerating(false);
+                                console.log('Plan regeneration failed');
+                            });
                         } catch (error) {
                             console.error('Error deleting rugby event:', error);
                             Alert.alert('Error', 'Failed to delete rugby event');

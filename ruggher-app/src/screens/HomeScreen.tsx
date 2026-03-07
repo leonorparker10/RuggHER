@@ -281,8 +281,26 @@ export default function HomeScreen() {
                 setAiRecommendation(foundWorkout);
             }
         } catch (error) {
-            console.log('No AI plan found yet');
-            setAiRecommendation(null);
+            console.log('No AI plan found, generating...');
+            try {
+                await aiService.generatePlan();
+                const newPlan = await aiService.getCurrentPlan();
+                if (newPlan?.plan?.weeks) {
+                    const planCreatedStr = newPlan.created_at.split('T')[0];
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    const planCreatedDate = new Date(planCreatedStr + 'T00:00:00');
+                    const todayDate = new Date(todayStr + 'T00:00:00');
+                    const daysSinceStart = Math.round((todayDate.getTime() - planCreatedDate.getTime()) / (1000 * 60 * 60 * 24));
+                    const planDay = ((daysSinceStart % 28) + 28) % 28 + 1;
+                    for (const week of newPlan.plan.weeks) {
+                        const todayWorkout = week.days?.find((day: any) => day.day_number === planDay);
+                        if (todayWorkout) { setAiRecommendation(todayWorkout); break; }
+                    }
+                }
+            } catch (genError) {
+                console.log('Plan generation failed:', genError);
+                setAiRecommendation(null);
+            }
         } finally {
             setLoadingAI(false);
         }

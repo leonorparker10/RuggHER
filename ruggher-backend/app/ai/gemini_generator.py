@@ -113,20 +113,20 @@ INJURY & RISK STATUS:
 - If injured: COMPLETELY AVOID exercises loading {', '.join([i['body_part'] for i in current_injuries])} if injuries exist
 
 APPLE HEALTH RECOVERY DATA:
-- Sleep: {health_data.get('sleep', 'No data') if health_data else 'Not connected'}h last night
-- Resting Heart Rate: {health_data.get('heartRate', 'No data') if health_data else 'Not connected'} bpm
-- Steps Today: {health_data.get('steps', 'No data') if health_data else 'Not connected'}
-- Active Calories: {health_data.get('calories', 'No data') if health_data else 'Not connected'} kcal
-- Distance Today: {health_data.get('distance', 'No data') if health_data else 'Not connected'} km
+{f'- Sleep: {health_data.get("sleep", "No data")}h last night' if health_data and health_data.get('sleep') else '- Sleep: No data available - DO NOT assume poor or good sleep. Use cycle phase guidance only.'}
+{f'- Resting Heart Rate: {health_data.get("heartRate", "No data")} bpm' if health_data and health_data.get('heartRate') else '- Resting Heart Rate: No data available - ignore HR-based adjustments.'}
+{f'- Steps Today: {health_data.get("steps", "No data")}' if health_data and health_data.get('steps') else '- Steps: No data available'}
+{f'- Active Calories: {health_data.get("calories", "No data")} kcal' if health_data and health_data.get('calories') else '- Calories: No data available'}
+{f'- Distance Today: {health_data.get("distance", "No data")} km' if health_data and health_data.get('distance') else '- Distance: No data available'}
 
-RECOVERY-BASED INTENSITY ADJUSTMENT:
-- If sleep < 5h: REDUCE all intensities by 20%, add extra recovery
-- If sleep < 6h: REDUCE high-intensity sessions, favour technique/skills
-- If sleep 7-9h: Normal intensity per cycle phase guidance
-- If resting HR is elevated (>80 bpm): Body under stress, reduce intensity
-- If resting HR is low (<60 bpm): Good recovery, normal or higher intensity
-- If steps > 15,000 already today: Account for accumulated fatigue in session planning
-- These recovery adjustments STACK with cycle phase adjustments (e.g., Menstrual + poor sleep = very light session)
+RECOVERY-BASED INTENSITY ADJUSTMENT (ONLY apply if actual data is available above):
+- If NO health data is available: DO NOT adjust intensity. Use cycle phase guidance ONLY.
+- If sleep data available and < 5h: REDUCE all intensities by 20%
+- If sleep data available and < 6h: REDUCE high-intensity sessions
+- If sleep data available and 7-9h: Normal intensity per cycle phase
+- If HR data available and > 80 bpm: Body under stress, reduce intensity
+- If HR data available and < 60 bpm: Good recovery, normal intensity
+- NEVER reference sleep quality or heart rate in workout descriptions unless actual data is provided above
 
 CONSTRAINTS & FIXED SCHEDULE:
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
@@ -188,12 +188,18 @@ Generate plan as JSON:
   "overall_focus": "Main training goal for this specific athlete and their position"
 }}
 
-CRITICAL: Make this plan SPECIFIC to:
-1. Their menstrual cycle phase (following intensity guidance exactly)
-2. Their rugby position needs (Centre = speed/agility/contact)
+CRITICAL RULES (MUST FOLLOW):
+1. CYCLE PHASE IS THE PRIMARY INTENSITY CONTROLLER:
+   - Menstrual = ALL workouts MUST have "intensity": "low". NO exceptions. Only yoga, walking, stretching, light mobility.
+   - Follicular = Workouts MUST have "intensity": "high". Heavy lifting, speed work, pushing limits.
+   - Ovulation = Workouts MUST have "intensity": "high". Peak performance. Warn about ligament laxity in descriptions.
+   - Luteal = Workouts MUST have "intensity": "moderate". Steady endurance, technique, no max efforts.
+2. Rugby position needs ({position} = speed/agility/contact for Centre)
 3. Scheduled rugby events (plan around matches/training)
-4. Their injury status (avoid loading injured areas)
-5. Their recent patterns (adapt if skipping workouts)
+4. Injury status (avoid loading injured areas completely)
+5. Recent patterns (adapt if skipping workouts)
+6. NEVER mention sleep quality, heart rate, or recovery metrics in descriptions unless actual numerical data was provided in the health section above.
+7. Format exercises as numbered lists (1. 2. 3.) with sets/reps on the same line.
 
 Use British English spelling throughout.
 
