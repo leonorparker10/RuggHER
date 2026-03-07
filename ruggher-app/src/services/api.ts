@@ -79,6 +79,9 @@ export const authService = {
     height: number;
     weight: number;
     rugby_position: string;
+    last_period_date: string;
+    cycle_length: number;
+    period_length: number;
   }) => {
     const response = await fetch(`${API_URL}/auth/signup`, {
       method: 'POST',
@@ -94,6 +97,9 @@ export const authService = {
         height: Number(userData.height),
         weight: Number(userData.weight),
         rugby_position: userData.rugby_position,
+        last_period_date: userData.last_period_date,
+        cycle_length: Number(userData.cycle_length),
+        period_length: Number(userData.period_length),
       }),
     });
 

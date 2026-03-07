@@ -25,13 +25,16 @@ from datetime import date, datetime, time
 class UserCreate(BaseModel):
     """User signup schema - matches React Native frontend signup form."""
     email: EmailStr
-    password: str = Field(min_length=8)  # Minimum 8 characters for security
+    password: str = Field(min_length=8)
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
-    date_of_birth: str  # DD/MM/YYYY format from frontend DatePicker
-    height: float = Field(gt=100, lt=250)  # Centimeters (realistic human range)
-    weight: float = Field(gt=30, lt=300)   # Kilograms (realistic human range)
+    date_of_birth: str  # DD/MM/YYYY format
+    height: float = Field(gt=100, lt=250)  # Centimeters
+    weight: float = Field(gt=30, lt=300)   # Kilograms
     rugby_position: str
+    last_period_date: str  # DD/MM/YYYY format
+    cycle_length: int = Field(ge=21, le=45)  # Days (typical range)
+    period_length: int = Field(ge=2, le=10)  # Days (typical range)
 
 
 class UserLogin(BaseModel):

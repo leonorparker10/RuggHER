@@ -223,13 +223,39 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
     db.commit()
     db.refresh(new_user)
 
-    # Initialize default cycle settings
-    default_cycle_settings = CycleSettings(
+    # Parse last period date and calculate current cycle day
+    from datetime import date
+    from app.models import LoggedPeriodDay
+
+    try:
+        last_period = datetime.strptime(user_data.last_period_date, "%d/%m/%Y").date()
+        today = date.today()
+        days_since_period = (today - last_period).days
+        current_cycle_day = (days_since_period % user_data.cycle_length) + 1
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid last period date format. Expected DD/MM/YYYY"
+        )
+
+    # Initialize cycle settings with user-provided values
+    cycle_settings = CycleSettings(
         user_id=new_user.id,
-        cycle_length=28,
-        period_length=5
+        cycle_length=user_data.cycle_length,
+        period_length=user_data.period_length
     )
-    db.add(default_cycle_settings)
+    db.add(cycle_settings)
+    db.commit()
+
+    # Log the period days from last period
+    for i in range(user_data.period_length):
+        period_day = last_period + timedelta(days=i)
+        if period_day <= today:
+            logged_day = LoggedPeriodDay(
+                user_id=new_user.id,
+                date=period_day
+            )
+            db.add(logged_day)
     db.commit()
 
     # Generate initial AI workout plan
@@ -238,9 +264,6 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         from app.models import WorkoutPlan
 
         cycle_phase = None
-        current_cycle_day = 1  # Default to day 1
-        cycle_length = 28  # Default cycle length
-        period_length = 5  # Default period length
         injury_risk = 0
         recent_workouts = []
         current_injuries = []
@@ -257,8 +280,8 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
             user_profile=user_profile,
             cycle_phase=cycle_phase,
             current_cycle_day=current_cycle_day,
-            cycle_length=cycle_length,
-            period_length=period_length,
+            cycle_length=user_data.cycle_length,
+            period_length=user_data.period_length,
             injury_risk=injury_risk,
             recent_workouts=recent_workouts,
             current_injuries=current_injuries,
@@ -273,6 +296,7 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         db.commit()
     except Exception as e:
         print(f"Warning: Could not generate initial AI plan: {e}")
+
     # Send verification email in background (non-blocking)
     background_tasks.add_task(send_verification_email, new_user.email, verification_token)
 

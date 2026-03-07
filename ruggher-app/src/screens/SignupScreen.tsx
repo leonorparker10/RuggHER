@@ -59,13 +59,19 @@ export default function SignupScreen({ navigation }: any) {
     const [showPositions, setShowPositions] = useState(false);
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [lastPeriodDate, setLastPeriodDate] = useState('');
+    const [cycleLength, setCycleLength] = useState('');
+    const [periodLength, setPeriodLength] = useState('');
 
     const handleSignup = async () => {
         // Validation
-        if (!firstName || !lastName || !email || !password || !confirmPassword || !dateOfBirth || !height || !weight || !rugbyPosition) {
+        if (!firstName || !lastName || !email || !password || !confirmPassword ||
+            !dateOfBirth || !height || !weight || !rugbyPosition ||
+            !lastPeriodDate || !cycleLength || !periodLength) {
             Alert.alert('Error', 'Please fill in all fields');
             return;
         }
+
         const passwordValidation = validatePassword(password);
         if (!passwordValidation.valid) {
             Alert.alert(
@@ -74,15 +80,12 @@ export default function SignupScreen({ navigation }: any) {
             );
             return;
         }
-        if (password.length < 8) {
-            Alert.alert('Error', 'Password must be at least 8 characters');
-            return;
-        }
 
         if (!agreedToTerms) {
             Alert.alert('Error', 'Please agree to the Terms and Conditions');
             return;
         }
+
         if (!email.includes('@')) {
             Alert.alert('Error', 'Please enter a valid email address');
             return;
@@ -93,19 +96,41 @@ export default function SignupScreen({ navigation }: any) {
             return;
         }
 
+        // Validate cycle information
+        const cycleLengthNum = parseInt(cycleLength);
+        const periodLengthNum = parseInt(periodLength);
+
+        if (isNaN(cycleLengthNum) || cycleLengthNum < 21 || cycleLengthNum > 45) {
+            Alert.alert(
+                'Unusual Cycle Length',
+                'Your cycle length seems unusual (typically 21-45 days). Are you sure this is correct?',
+                [
+                    { text: 'Go Back', style: 'cancel' },
+                    { text: 'Continue Anyway', onPress: () => proceedWithSignup() }
+                ]
+            );
+            return;
+        }
+
+        if (isNaN(periodLengthNum) || periodLengthNum < 2 || periodLengthNum > 10) {
+            Alert.alert(
+                'Unusual Period Length',
+                'Your period length seems unusual (typically 2-10 days). Are you sure this is correct?',
+                [
+                    { text: 'Go Back', style: 'cancel' },
+                    { text: 'Continue Anyway', onPress: () => proceedWithSignup() }
+                ]
+            );
+            return;
+        }
+
+        await proceedWithSignup();
+    };
+
+    const proceedWithSignup = async () => {
         setLoading(true);
 
         try {
-            console.log('Signup data:', {
-                first_name: firstName,
-                last_name: lastName,
-                email: email,
-                password: password,
-                date_of_birth: dateOfBirth,
-                height: parseFloat(height),
-                weight: parseFloat(weight),
-                rugby_position: rugbyPosition,
-            });
             const response = await authService.signup({
                 first_name: firstName,
                 last_name: lastName,
@@ -115,10 +140,12 @@ export default function SignupScreen({ navigation }: any) {
                 height: parseFloat(height),
                 weight: parseFloat(weight),
                 rugby_position: rugbyPosition,
+                last_period_date: lastPeriodDate,
+                cycle_length: parseInt(cycleLength),
+                period_length: parseInt(periodLength),
             });
 
             if (response.success) {
-                // Navigate to email verification
                 navigation.navigate('VerifyEmail', { email: email });
             }
         } catch (error: any) {
@@ -250,6 +277,37 @@ export default function SignupScreen({ navigation }: any) {
                         </ScrollView>
                     </View>
                 )}
+                {/* Cycle Information Section */}
+                <Text style={styles.sectionTitle}>📅 Cycle Information</Text>
+                <Text style={styles.sectionSubtitle}>This helps us personalize your workout plan</Text>
+
+                <TextInput
+                    style={styles.input}
+                    placeholderTextColor={colors.textSecondary}
+                    placeholder="Last Period Start Date (DD/MM/YYYY)"
+                    value={lastPeriodDate}
+                    onChangeText={setLastPeriodDate}
+                    keyboardType="numbers-and-punctuation"
+                />
+
+                <View style={styles.rowInputs}>
+                    <TextInput
+                        style={[styles.input, styles.halfInput]}
+                        placeholderTextColor={colors.textSecondary}
+                        placeholder="Cycle Length (days)"
+                        value={cycleLength}
+                        onChangeText={setCycleLength}
+                        keyboardType="numeric"
+                    />
+                    <TextInput
+                        style={[styles.input, styles.halfInput]}
+                        placeholderTextColor={colors.textSecondary}
+                        placeholder="Period Length (days)"
+                        value={periodLength}
+                        onChangeText={setPeriodLength}
+                        keyboardType="numeric"
+                    />
+                </View>
 
                 <View style={styles.termsContainer}>
                     <TouchableOpacity
@@ -433,5 +491,17 @@ const styles = StyleSheet.create({
     loginLink: {
         color: colors.sageGreen,
         fontWeight: '600',
+    },
+    sectionTitle: {
+        fontSize: 20,
+        fontWeight: '600',
+        color: colors.oliveGreen,
+        marginTop: 24,
+        marginBottom: 4,
+    },
+    sectionSubtitle: {
+        fontSize: 14,
+        color: colors.textSecondary,
+        marginBottom: 16,
     },
 });

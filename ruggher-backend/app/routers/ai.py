@@ -17,7 +17,24 @@ from app.ai.gemini_generator import (
 
 router = APIRouter()
 
+def calculate_actual_period_length(logged_days):
+    """Calculate actual logged period length from consecutive days."""
+    if not logged_days:
+        return 5
 
+    sorted_days = sorted([d.date for d in logged_days], reverse=True)
+    if not sorted_days:
+        return 5
+
+    count = 1
+    for i in range(len(sorted_days) - 1):
+        days_between = (sorted_days[i] - sorted_days[i + 1]).days
+        if days_between > 2:
+            break
+        if days_between == 1:
+            count += 1
+
+    return count
 def calculate_cycle_phase(logged_days, cycle_settings):
     """
     Calculate current cycle phase from logged period days.
@@ -96,100 +113,103 @@ def calculate_injury_risk(injuries, cycle_phase):
 
 def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     """
-    Check if AI plan should be regenerated based on user activity.
+    Check if AI plan should be regenerated based on changes since last plan.
     Returns (should_regenerate, reason)
-
-    Triggers:
-    - New or recovered injuries (last 7 days)
-    - 2+ skipped workouts (last 7 days)
-    - New unavailable days (last 3 days)
-    - New rugby events added (last 3 days)
-    - Cycle phase changed since last plan generation
     """
     reasons = []
-    today = date.today()
 
-    # Check 1: Recent new injuries (last 7 days)
-    week_ago = datetime.utcnow() - timedelta(days=7)
-    recent_injuries = db.query(models.Injury).filter(
+    # Get the last plan creation time as baseline
+    current_plan = db.query(models.WorkoutPlan).filter(
+        models.WorkoutPlan.user_id == user_id
+    ).order_by(models.WorkoutPlan.created_at.desc()).first()
+
+    if not current_plan:
+        return True, "no existing plan"
+
+    plan_created = current_plan.created_at
+
+    # Check 1: Any current injuries not reflected in plan
+    current_injuries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
-        models.Injury.date_occurred >= week_ago.date(),
         models.Injury.status == 'current'
-    ).count()
+    ).all()
 
-    if recent_injuries > 0:
-        reasons.append("new injury")
+    # Check if plan knows about these injuries
+    try:
+        plan_data = json.loads(current_plan.plan_data)
+        plan_injuries = plan_data.get("injuries_at_generation", [])
+        current_injury_names = [i.name for i in current_injuries]
+        if set(current_injury_names) != set(plan_injuries):
+            reasons.append("injury changes")
+    except:
+        if len(current_injuries) > 0:
+            reasons.append("new injury")
 
-    # Check 2: Recently recovered injuries (last 7 days)
+
+
+    # Check 2: Recovered injuries since last plan
     recent_recoveries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
         models.Injury.status == 'recovered',
-        models.Injury.date_recovered >= week_ago.date()
+        models.Injury.date_recovered >= plan_created.date()
     ).count()
 
     if recent_recoveries > 0:
         reasons.append("injury recovery")
 
-    # Check 3: Skipped workouts (2+ skips in last 7 days)
+    # Check 3: Skipped workouts since last plan (2+)
     recent_skips = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
-        models.Workout.date >= week_ago.date(),
+        models.Workout.date >= plan_created.date(),
         models.Workout.is_skipped == True
     ).count()
 
     if recent_skips >= 2:
         reasons.append(f"{recent_skips} skipped workouts")
 
-    # Check 4: New unavailable days (last 3 days)
-    three_days_ago = datetime.utcnow() - timedelta(days=3)
+    # Check 4: New unavailable days since last plan
     recent_unavailable = db.query(models.UnavailableDay).filter(
         models.UnavailableDay.user_id == user_id,
-        models.UnavailableDay.created_at >= three_days_ago
+        models.UnavailableDay.created_at >= plan_created
     ).count()
 
     if recent_unavailable > 0:
         reasons.append("schedule changes")
 
-    # Check 5: New rugby events (last 3 days)
+    # Check 5: New rugby events since last plan
     recent_rugby = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
         models.Workout.type == 'rugby',
-        models.Workout.created_at >= three_days_ago
+        models.Workout.created_at >= plan_created
     ).count()
 
     if recent_rugby > 0:
         reasons.append("new rugby events")
 
     # Check 6: Cycle phase changed since last plan
-    current_plan = db.query(models.WorkoutPlan).filter(
-        models.WorkoutPlan.user_id == user_id
-    ).order_by(models.WorkoutPlan.created_at.desc()).first()
+    cycle_settings = db.query(models.CycleSettings).filter(
+        models.CycleSettings.user_id == user_id
+    ).first()
 
-    if current_plan:
-        cycle_settings = db.query(models.CycleSettings).filter(
-            models.CycleSettings.user_id == user_id
-        ).first()
+    logged_days = db.query(models.LoggedPeriodDay).filter(
+        models.LoggedPeriodDay.user_id == user_id
+    ).order_by(models.LoggedPeriodDay.date.desc()).all()
 
-        logged_days = db.query(models.LoggedPeriodDay).filter(
-            models.LoggedPeriodDay.user_id == user_id
-        ).order_by(models.LoggedPeriodDay.date.desc()).all()
+    current_phase_data = calculate_cycle_phase(logged_days, cycle_settings)
+    current_phase = current_phase_data["phase"] if current_phase_data else None
 
-        current_phase_data = calculate_cycle_phase(logged_days, cycle_settings)
-        current_phase = current_phase_data["phase"] if current_phase_data else None
+    try:
+        plan_data = json.loads(current_plan.plan_data)
+        plan_phase = plan_data.get("cycle_phase_at_generation")
+        if plan_phase and current_phase and plan_phase != current_phase:
+            reasons.append(f"cycle phase changed to {current_phase}")
+    except:
+        pass
 
-        # Check if plan was generated in a different phase
-        try:
-            plan_data = json.loads(current_plan.plan_data)
-            plan_phase = plan_data.get("cycle_phase_at_generation")
-            if plan_phase and current_phase and plan_phase != current_phase:
-                reasons.append(f"cycle phase changed to {current_phase}")
-        except:
-            pass
-
-        # Also regenerate if plan is older than 7 days
-        plan_age = datetime.utcnow() - current_plan.created_at
-        if plan_age.days >= 7:
-            reasons.append("weekly plan refresh")
+    # Check 7: Plan older than 7 days
+    plan_age = datetime.utcnow() - current_plan.created_at
+    if plan_age.days >= 7:
+        reasons.append("weekly plan refresh")
 
     should_regenerate = len(reasons) > 0
     reason_text = ", ".join(reasons) if reasons else ""
@@ -224,6 +244,8 @@ async def generate_workout_plan(
 
     cycle_phase_data = calculate_cycle_phase(logged_days, cycle_settings) if cycle_settings else None
     cycle_phase = cycle_phase_data["phase"] if cycle_phase_data else None
+    current_cycle_day = cycle_phase_data["dayInCycle"] if cycle_phase_data else 1
+    actual_period_length = calculate_actual_period_length(logged_days) if logged_days else (cycle_settings.period_length if cycle_settings else 5)
 
     injuries = db.query(models.Injury).filter(
         models.Injury.user_id == current_user["id"]
@@ -280,6 +302,9 @@ async def generate_workout_plan(
     plan = generate_4week_workout_plan(
         user_profile=user_profile,
         cycle_phase=cycle_phase,
+        current_cycle_day=current_cycle_day,
+        cycle_length=cycle_settings.cycle_length if cycle_settings else 28,
+        period_length=actual_period_length,
         injury_risk=injury_risk["overallRisk"],
         recent_workouts=recent_workouts,
         current_injuries=current_injuries,
@@ -290,6 +315,7 @@ async def generate_workout_plan(
 
     # Store cycle phase at generation for change detection
     plan["cycle_phase_at_generation"] = cycle_phase
+    plan["injuries_at_generation"] = [i["name"] for i in current_injuries]
 
     workout_plan = models.WorkoutPlan(
         user_id=current_user["id"],
@@ -385,6 +411,8 @@ async def regenerate_workout_plan(
 
     cycle_phase_data = calculate_cycle_phase(logged_days, cycle_settings) if cycle_settings else None
     cycle_phase = cycle_phase_data["phase"] if cycle_phase_data else None
+    current_cycle_day = cycle_phase_data["dayInCycle"] if cycle_phase_data else 1
+    actual_period_length = calculate_actual_period_length(logged_days) if logged_days else (cycle_settings.period_length if cycle_settings else 5)
 
     # Get recent workouts (last 14 days)
     two_weeks_ago = datetime.utcnow() - timedelta(days=14)
@@ -472,6 +500,9 @@ async def regenerate_workout_plan(
                 plan_data = generate_4week_workout_plan(
                     user_profile=user_profile,
                     cycle_phase=cycle_phase,
+                    current_cycle_day=current_cycle_day,
+                    cycle_length=cycle_settings.cycle_length if cycle_settings else 28,
+                    period_length=actual_period_length,
                     injury_risk=injury_risk["overallRisk"],
                     recent_workouts=recent_workouts_data,
                     current_injuries=injuries_data,
@@ -488,6 +519,7 @@ async def regenerate_workout_plan(
                         bg_db.delete(old_plan)
 
                     plan_data["cycle_phase_at_generation"] = cycle_phase
+                    plan_data["injuries_at_generation"] = [i["name"] for i in injuries_data]
 
                     new_plan = models.WorkoutPlan(
                         user_id=user_id,
