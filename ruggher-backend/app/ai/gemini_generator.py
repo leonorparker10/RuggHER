@@ -108,37 +108,80 @@ def generate_4week_workout_plan(
     phase_schedule = generate_28day_phase_schedule(current_cycle_day, cycle_length, period_length)
 
     phase_schedule_text = "\n".join([
-        f"Day {day['day_number']} ({day['calendar_date']}): Cycle Day {day['cycle_day']} = {day['phase']} → intensity: {day['intensity']}"
+        f"Day {day['day_number']} ({day['calendar_date']}): Cycle Day {day['cycle_day']} = {day['phase']} Phase → MUST use intensity: \"{day['intensity']}\""
         for day in phase_schedule
     ])
 
-    prompt = f"""Generate a 4-week rugby workout plan for a female {position} player.
+    prompt = f"""Generate a 4-week (28 days) rugby-specific workout plan for this female athlete.
 
-CRITICAL INTENSITY RULES FOR EACH DAY:
+ATHLETE PROFILE:
+- Age: {age or 'Unknown'} years
+- Rugby Position: {position}
+- Position Requirements: {position_needs}
+
+CURRENT STATUS:
+- Injury Risk: {injury_risk}%
+- Active Injuries: {injuries_text}
+
+CRITICAL - DAY-BY-DAY PHASE AND INTENSITY SCHEDULE:
+You MUST follow this exact intensity for each day. This is NON-NEGOTIABLE.
+
 {phase_schedule_text}
 
-The intensity field MUST match the schedule above exactly.
+CONSTRAINTS:
+- Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
+- Rugby Schedule: {', '.join(rugby_schedule) if rugby_schedule else 'No rugby events scheduled'}
+- IMPORTANT: ONLY create rest days with "Match Day" title if there is actually a Match in the Rugby Schedule above
+- If no rugby events are scheduled, create normal training workouts for all days
+- If injured: AVOID exercises loading {', '.join([i['body_part'] for i in current_injuries]) if current_injuries else 'N/A'}
 
-ATHLETE: Age {age}, Position {position} ({position_needs})
-INJURIES: {injuries_text}
-UNAVAILABLE: {', '.join(unavailable_dates) or 'None'}
+WEEKLY STRUCTURE:
+- 2-3 GYM sessions (strength/power for {position})
+- 2-3 RUN sessions (speed and conditioning)
+- 1-2 SKILLS sessions (position-specific)
+- 1-2 ACTIVE RECOVERY or REST days
+- Adjust workout types based on phase intensity requirements
 
-Generate as valid JSON only:
+LANGUAGE:
+- Write in second person (you/your)
+- Be supportive and motivating
+- Explain WHY each workout matters for rugby
+- NEVER mention height/weight/body stats in descriptions
+- Use British English spelling
+
+Generate plan as JSON:
+
 {{
   "weeks": [
-    {{"week_number": 1, "days": [
-      {{"day_number": 1, "workout_type": "run/gym/skills/active_recovery/rest", "title": "...", "description": "...", "intensity": "...", "details": "..."}}
-    ]}}
+    {{
+      "week_number": 1,
+      "days": [
+        {{
+          "day_number": 1,
+          "workout_type": "run/gym/skills/active_recovery/rest",
+          "title": "Short motivating title",
+          "description": "Why this workout, connected to rugby performance",
+          "intensity": "MUST EXACTLY MATCH THE INTENSITY FROM THE SCHEDULE ABOVE",
+          "details": "Specific exercises/drills with sets/reps"
+        }},
+        ... 7 days total
+      ]
+    }},
+    ... 4 weeks total
   ],
-  "overall_focus": "..."
+  "overall_focus": "Main training goal for this athlete and position"
 }}
 
-Rules:
-- Low intensity = yoga, walking only
-- High intensity = heavy lifting, sprints
-- Moderate = tempo runs, 70-75% weights
-- Match days = rest
-- Use British English"""
+ABSOLUTE RULES:
+1. The "intensity" field for each day MUST exactly match the intensity shown in the day-by-day schedule above
+2. Low intensity days = yoga, walking, stretching only
+3. High intensity days = heavy lifting, sprints, plyometrics
+4. Moderate intensity days = tempo runs, moderate weights (70-75% 1RM)
+5. Format exercises as numbered lists with sets/reps
+6. ONLY create "Match Day" rest days if rugby events are actually scheduled above
+7. If no rugby events scheduled, create normal training workouts
+
+Respond ONLY with valid JSON, no other text or markdown formatting."""
 
     try:
         message = client.messages.create(
