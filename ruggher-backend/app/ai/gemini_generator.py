@@ -3,7 +3,6 @@ import google.generativeai as genai
 from datetime import datetime, timedelta
 
 genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-
 model = genai.GenerativeModel('gemini-2.5-flash')
 
 def generate_4week_workout_plan(
@@ -74,10 +73,10 @@ def generate_4week_workout_plan(
 
     # Cycle-specific intensity guidance
     cycle_intensity_guide = {
-        'Menstrual': 'LOW intensity ONLY (60-75% max). Mark ALL workouts as "low" intensity. Focus on yoga, walking, light stretching, gentle mobility, and technique-only skills. NO heavy lifting, NO sprinting, NO high-intensity intervals. Recovery is the priority.',
-        'Follicular': 'HIGH intensity (85-100% max). Mark workouts as "high" intensity. Best time for strength gains, speed work, heavy lifting, and pushing limits. Schedule the hardest sessions here.',
-        'Ovulation': 'PEAK/HIGH intensity (90-100% max). Mark workouts as "high" intensity. Peak power and performance window. Schedule personal bests, max effort sprints, and heaviest lifting sessions here. Note: warm up thoroughly due to increased ligament laxity.',
-        'Luteal': 'MODERATE intensity (70-85% max). Mark workouts as "moderate" intensity. Focus on steady endurance, technique refinement, and moderate strength work. Reduce volume in final days before period. No max efforts.',
+        'Menstrual': 'REDUCE intensity to 60-75% of max. Prioritize technique, mobility, light skills. Avoid heavy lifting.',
+        'Follicular': 'OPTIMAL for high intensity! 85-100% efforts. Best time for strength gains and speed work.',
+        'Ovulation': 'PEAK PERFORMANCE window! 90-100% max efforts. Schedule hardest sessions here.',
+        'Luteal': 'MODERATE intensity 70-85%. Focus on endurance and technique. Extend recovery between hard sessions.',
         'Not tracked': 'Use moderate intensity 75-85% as default with adequate recovery.'
     }
 
@@ -113,20 +112,20 @@ INJURY & RISK STATUS:
 - If injured: COMPLETELY AVOID exercises loading {', '.join([i['body_part'] for i in current_injuries])} if injuries exist
 
 APPLE HEALTH RECOVERY DATA:
-{f'- Sleep: {health_data.get("sleep", "No data")}h last night' if health_data and health_data.get('sleep') else '- Sleep: No data available - DO NOT assume poor or good sleep. Use cycle phase guidance only.'}
-{f'- Resting Heart Rate: {health_data.get("heartRate", "No data")} bpm' if health_data and health_data.get('heartRate') else '- Resting Heart Rate: No data available - ignore HR-based adjustments.'}
-{f'- Steps Today: {health_data.get("steps", "No data")}' if health_data and health_data.get('steps') else '- Steps: No data available'}
-{f'- Active Calories: {health_data.get("calories", "No data")} kcal' if health_data and health_data.get('calories') else '- Calories: No data available'}
-{f'- Distance Today: {health_data.get("distance", "No data")} km' if health_data and health_data.get('distance') else '- Distance: No data available'}
+- Sleep: {health_data.get('sleep', 'No data') if health_data else 'Not connected'}h last night
+- Resting Heart Rate: {health_data.get('heartRate', 'No data') if health_data else 'Not connected'} bpm
+- Steps Today: {health_data.get('steps', 'No data') if health_data else 'Not connected'}
+- Active Calories: {health_data.get('calories', 'No data') if health_data else 'Not connected'} kcal
+- Distance Today: {health_data.get('distance', 'No data') if health_data else 'Not connected'} km
 
-RECOVERY-BASED INTENSITY ADJUSTMENT (ONLY apply if actual data is available above):
-- If NO health data is available: DO NOT adjust intensity. Use cycle phase guidance ONLY.
-- If sleep data available and < 5h: REDUCE all intensities by 20%
-- If sleep data available and < 6h: REDUCE high-intensity sessions
-- If sleep data available and 7-9h: Normal intensity per cycle phase
-- If HR data available and > 80 bpm: Body under stress, reduce intensity
-- If HR data available and < 60 bpm: Good recovery, normal intensity
-- NEVER reference sleep quality or heart rate in workout descriptions unless actual data is provided above
+RECOVERY-BASED INTENSITY ADJUSTMENT:
+- If sleep < 5h: REDUCE all intensities by 20%, add extra recovery
+- If sleep < 6h: REDUCE high-intensity sessions, favour technique/skills
+- If sleep 7-9h: Normal intensity per cycle phase guidance
+- If resting HR is elevated (>80 bpm): Body under stress, reduce intensity
+- If resting HR is low (<60 bpm): Good recovery, normal or higher intensity
+- If steps > 15,000 already today: Account for accumulated fatigue in session planning
+- These recovery adjustments STACK with cycle phase adjustments (e.g., Menstrual + poor sleep = very light session)
 
 CONSTRAINTS & FIXED SCHEDULE:
 - Unavailable Days: {', '.join(unavailable_dates) if unavailable_dates else 'None'}
@@ -134,7 +133,7 @@ CONSTRAINTS & FIXED SCHEDULE:
 - Recent Pattern: {skip_pattern}
 
 RUGBY EVENT SCHEDULING RULES:
-1. If Match scheduled: That day must be "rest" type with title "Match Day". Schedule REST day before match, ACTIVE RECOVERY day after.
+1. If Match scheduled: That day must be "rest" type with title referencing match day (e.g. "Match Day - vs Opponent"). Schedule REST day before match, ACTIVE RECOVERY day after.
 2. If Rugby Training scheduled: That day must be "rest" type with title referencing training (e.g. "Rugby Training Session"). Do NOT schedule any additional gym/run workout on rugby training days.
 3. CRITICAL: NEVER schedule a gym, run, or skills workout on any day that has a rugby match or rugby training session. The rugby event IS the activity for that day.
 4. Week before match: Taper intensity to 70-80%, increase speed work
@@ -188,18 +187,12 @@ Generate plan as JSON:
   "overall_focus": "Main training goal for this specific athlete and their position"
 }}
 
-CRITICAL RULES (MUST FOLLOW):
-1. CYCLE PHASE IS THE PRIMARY INTENSITY CONTROLLER:
-   - Menstrual = ALL workouts MUST have "intensity": "low". NO exceptions. Only yoga, walking, stretching, light mobility.
-   - Follicular = Workouts MUST have "intensity": "high". Heavy lifting, speed work, pushing limits.
-   - Ovulation = Workouts MUST have "intensity": "high". Peak performance. Warn about ligament laxity in descriptions.
-   - Luteal = Workouts MUST have "intensity": "moderate". Steady endurance, technique, no max efforts.
-2. Rugby position needs ({position} = speed/agility/contact for Centre)
+CRITICAL: Make this plan SPECIFIC to:
+1. Their menstrual cycle phase (following intensity guidance exactly)
+2. Their rugby position needs (Centre = speed/agility/contact)
 3. Scheduled rugby events (plan around matches/training)
-4. Injury status (avoid loading injured areas completely)
-5. Recent patterns (adapt if skipping workouts)
-6. NEVER mention sleep quality, heart rate, or recovery metrics in descriptions unless actual numerical data was provided in the health section above.
-7. Format exercises as numbered lists (1. 2. 3.) with sets/reps on the same line.
+4. Their injury status (avoid loading injured areas)
+5. Their recent patterns (adapt if skipping workouts)
 
 Use British English spelling throughout.
 

@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "RuggHER",
+    "slug": "ruggher-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/ruggher-logo.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/ruggher-loading.png",
+      "resizeMode": "contain",
+    },
+    "ios": {
+      "supportsTablet": true,
+      "splash": {
+        "image": "./assets/ruggher-loading.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#F5F5F5"
+      },
+      "bundleIdentifier": "com.leonorparker.ruggherapp",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSHealthShareUsageDescription": "RuggHER reads your health data to provide personalised training insights based on your activity, heart rate, and sleep.",
+        "NSHealthUpdateUsageDescription": "RuggHER saves your workouts to Apple Health so you can track all your fitness data in one place."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/ruggher-adaptive-icon.png",
+        "backgroundColor": "#F5F5F5"
+      },
+      "splash": {
+        "image": "./assets/ruggher-loading.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#F5F5F5"
+      },
+      "edgeToEdgeEnabled": false,
+      "predictiveBackGestureEnabled": false,
+      "package": "com.leonorparker.ruggherapp"
+    },
+    "web": {
+      "favicon": "./assets/ruggher-logo.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a1c42ebf-e0bd-4b06-a421-84e29ce0c308"
+      }
+    },
+    "plugins": [
+      "react-native-health",
+      [
+        "react-native-health-connect",
+        {
+          "requestPermissionsBackCompat": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
+  }
+}
