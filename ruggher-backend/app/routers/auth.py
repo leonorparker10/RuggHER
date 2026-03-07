@@ -238,6 +238,9 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         from app.models import WorkoutPlan
 
         cycle_phase = None
+        current_cycle_day = 1  # Default to day 1
+        cycle_length = 28  # Default cycle length
+        period_length = 5  # Default period length
         injury_risk = 0
         recent_workouts = []
         current_injuries = []
@@ -253,6 +256,9 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         plan_data = generate_4week_workout_plan(
             user_profile=user_profile,
             cycle_phase=cycle_phase,
+            current_cycle_day=current_cycle_day,
+            cycle_length=cycle_length,
+            period_length=period_length,
             injury_risk=injury_risk,
             recent_workouts=recent_workouts,
             current_injuries=current_injuries,
@@ -267,7 +273,6 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         db.commit()
     except Exception as e:
         print(f"Warning: Could not generate initial AI plan: {e}")
-
     # Send verification email in background (non-blocking)
     background_tasks.add_task(send_verification_email, new_user.email, verification_token)
 
