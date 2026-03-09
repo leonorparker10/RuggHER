@@ -295,7 +295,9 @@ def signup(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session
         db.add(new_plan)
         db.commit()
     except Exception as e:
-        print(f"Warning: Could not generate initial AI plan: {e}")
+        import traceback
+        print(f"❌ AI GENERATION ERROR: {e}")
+        print(f"❌ FULL TRACEBACK: {traceback.format_exc()}")
 
     # Send verification email in background (non-blocking)
     background_tasks.add_task(send_verification_email, new_user.email, verification_token)

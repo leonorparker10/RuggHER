@@ -30,8 +30,10 @@ import {
     TextInput,
     Alert,
     ActivityIndicator,
+    Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors } from '../theme/colors';
 import { injuryService, cycleService, workoutService, aiService } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
@@ -343,7 +345,7 @@ export default function InjuryScreen() {
     const [injuryName, setInjuryName] = useState('');
     const [bodyPart, setBodyPart] = useState('');
     const [severity, setSeverity] = useState<Severity>('Moderate');
-    const [dateOccurred, setDateOccurred] = useState('');
+    const [dateOccurredObj, setDateOccurredObj] = useState(new Date());
     const [notes, setNotes] = useState('');
 
     /**
@@ -423,6 +425,28 @@ export default function InjuryScreen() {
     };
 
     /**
+     * Convert Date object to DD/MM/YYYY for API.
+     */
+    const formatDateToDDMMYYYY = (date: Date): string => {
+        const day = date.getDate().toString().padStart(2, '0');
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const year = date.getFullYear();
+        return `${day}/${month}/${year}`;
+    };
+
+    /**
+     * Handle date picker change.
+     */
+    const handleDateOccurredChange = (event: any, selectedDate?: Date) => {
+        if (Platform.OS === 'android') {
+            // Android dismisses automatically
+        }
+        if (selectedDate) {
+            setDateOccurredObj(selectedDate);
+        }
+    };
+
+    /**
      * Determine overall risk level from score.
      */
     const getOverallRiskLevel = (score: number): 'LOW' | 'MODERATE' | 'HIGH' => {
@@ -494,44 +518,21 @@ export default function InjuryScreen() {
     };
 
     /**
-     * Format date input with slashes as user types (DD/MM/YYYY).
-     */
-    const handleDateChange = (text: string) => {
-        const cleaned = text.replace(/\D/g, '');
-        let formatted = '';
-
-        if (cleaned.length > 0) {
-            formatted = cleaned.substring(0, 2);
-            if (cleaned.length >= 3) {
-                formatted += '/' + cleaned.substring(2, 4);
-            }
-            if (cleaned.length >= 5) {
-                formatted += '/' + cleaned.substring(4, 8);
-            }
-        }
-
-        setDateOccurred(formatted);
-    };
-
-    /**
      * Submit new injury to API and refresh list.
      */
     const handleAddInjury = async () => {
-        if (!injuryName || !bodyPart || !dateOccurred) {
+        if (!injuryName || !bodyPart) {
             Alert.alert('Error', 'Please fill in all required fields');
             return;
         }
 
-        if (dateOccurred.length !== 10) {
-            Alert.alert('Error', 'Please enter a complete date (DD/MM/YYYY)');
-            return;
-        }
-
         try {
+            const dateFormatted = formatDateToDDMMYYYY(dateOccurredObj);
+
             await injuryService.createInjury(
                 injuryName,
                 bodyPart,
-                dateOccurred,
+                dateFormatted,
                 severity,
                 notes
             );
@@ -559,7 +560,7 @@ export default function InjuryScreen() {
             setInjuryName('');
             setBodyPart('');
             setSeverity('Moderate');
-            setDateOccurred('');
+            setDateOccurredObj(new Date());
             setNotes('');
             setAddInjuryModalVisible(false);
 
@@ -647,11 +648,17 @@ export default function InjuryScreen() {
         : 0;
     const overallRiskLevel = getOverallRiskLevel(overallRiskScore);
 
-    // Loading state
+    /// Loading state
     if (loading) {
         return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 40 }]}>
                 <ActivityIndicator size="large" color={colors.sageGreen} />
+                <Text style={{ fontSize: 18, fontWeight: '600', color: colors.textPrimary, marginTop: 20, textAlign: 'center' }}>
+                    Loading injury data...
+                </Text>
+                <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 8, textAlign: 'center' }}>
+                    Assessing your risk
+                </Text>
             </View>
         );
     }
@@ -862,10 +869,10 @@ export default function InjuryScreen() {
 
             {/* Injury Detail Modal */}
             <Modal statusBarTranslucent={true}
-                animationType="fade"
-                transparent={true}
-                visible={modalVisible}
-                onRequestClose={() => setModalVisible(false)}
+                   animationType="fade"
+                   transparent={true}
+                   visible={modalVisible}
+                   onRequestClose={() => setModalVisible(false)}
             >
                 <View style={styles.centeredModalOverlay}>
                     <View style={styles.centeredModalContent}>
@@ -960,10 +967,10 @@ export default function InjuryScreen() {
 
             {/* Add Injury Modal */}
             <Modal statusBarTranslucent={true}
-                animationType="fade"
-                transparent={true}
-                visible={addInjuryModalVisible}
-                onRequestClose={() => setAddInjuryModalVisible(false)}
+                   animationType="fade"
+                   transparent={true}
+                   visible={addInjuryModalVisible}
+                   onRequestClose={() => setAddInjuryModalVisible(false)}
             >
                 <View style={styles.centeredModalOverlay}>
                     <View style={styles.centeredFormModal}>
@@ -986,7 +993,7 @@ export default function InjuryScreen() {
                                 <Text style={styles.inputLabel}>Injury Name *</Text>
                                 <TextInput
                                     style={styles.textInput}
-                                    placeholder="e.g., Right Knee MCL Sprain"
+                                    placeholder="eg. Right Knee MCL Sprain"
                                     value={injuryName}
                                     onChangeText={setInjuryName}
                                     placeholderTextColor={colors.textSecondary}
@@ -997,7 +1004,7 @@ export default function InjuryScreen() {
                                 <Text style={styles.inputLabel}>Body Part *</Text>
                                 <TextInput
                                     style={styles.textInput}
-                                    placeholder="e.g., Knee, Shoulder, Ankle"
+                                    placeholder="eg. Knee, Shoulder, Ankle"
                                     value={bodyPart}
                                     onChangeText={setBodyPart}
                                     placeholderTextColor={colors.textSecondary}
@@ -1030,14 +1037,12 @@ export default function InjuryScreen() {
 
                             <View style={styles.inputGroup}>
                                 <Text style={styles.inputLabel}>Date Occurred *</Text>
-                                <TextInput
-                                    style={styles.textInput}
-                                    placeholder="DD/MM/YYYY"
-                                    value={dateOccurred}
-                                    onChangeText={handleDateChange}
-                                    keyboardType="numeric"
-                                    maxLength={10}
-                                    placeholderTextColor={colors.textSecondary}
+                                <DateTimePicker
+                                    value={dateOccurredObj}
+                                    mode="date"
+                                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                    onChange={handleDateOccurredChange}
+                                    maximumDate={new Date()}
                                 />
                             </View>
 

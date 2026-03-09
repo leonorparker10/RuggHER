@@ -14,7 +14,7 @@ Data Used For:
 - 90-day recent injury tracking for risk assessment
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException, Header, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import Optional, List
 from datetime import date
@@ -78,11 +78,12 @@ class InjuryResponse(BaseModel):
 @router.post("/", response_model=InjuryResponse)
 def create_injury(
         injury: InjuryCreate,
+        background_tasks: BackgroundTasks,
         authorization: Optional[str] = Header(None),
         db: Session = Depends(get_db)
 ):
     """
-    Create a new injury record with validation.
+    Create a new injury record with validation and trigger AI plan regeneration.
 
     Validates:
     - Date format (DD/MM/YYYY from frontend)
@@ -118,6 +119,22 @@ def create_injury(
     db.add(new_injury)
     db.commit()
     db.refresh(new_injury)
+
+    # Trigger AI regeneration in background
+    def trigger_regen():
+        from app.routers.ai import should_regenerate_plan
+        from app.database import SessionLocal
+        bg_db = SessionLocal()
+        try:
+            should_regen, reason = should_regenerate_plan(user_id, bg_db)
+            if should_regen:
+                print(f"✅ Injury logged - AI regeneration needed: {reason}")
+        except Exception as e:
+            print(f"❌ Injury creation regeneration check failed: {e}")
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(trigger_regen)
 
     # Return injury with dates in ISO format for frontend
     return {
@@ -176,11 +193,12 @@ def get_injuries(
 @router.put("/{injury_id}/recover")
 def mark_injury_recovered(
         injury_id: int,
+        background_tasks: BackgroundTasks,
         authorization: Optional[str] = Header(None),
         db: Session = Depends(get_db)
 ):
     """
-    Mark an injury as recovered and set recovery date to today.
+    Mark an injury as recovered, set recovery date, and trigger AI plan regeneration.
 
     Updates:
     - status: "current" → "recovered"
@@ -204,17 +222,34 @@ def mark_injury_recovered(
     injury.date_recovered = date.today()
     db.commit()
 
+    # Trigger AI regeneration in background
+    def trigger_regen():
+        from app.routers.ai import should_regenerate_plan
+        from app.database import SessionLocal
+        bg_db = SessionLocal()
+        try:
+            should_regen, reason = should_regenerate_plan(user_id, bg_db)
+            if should_regen:
+                print(f"✅ Injury recovered - AI regeneration needed: {reason}")
+        except Exception as e:
+            print(f"❌ Injury recovery regeneration check failed: {e}")
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(trigger_regen)
+
     return {"message": "Injury marked as recovered"}
 
 
 @router.delete("/{injury_id}")
 def delete_injury(
         injury_id: int,
+        background_tasks: BackgroundTasks,
         authorization: Optional[str] = Header(None),
         db: Session = Depends(get_db)
 ):
     """
-    Permanently delete an injury record.
+    Permanently delete an injury record and trigger AI regeneration check.
     Ensures user can only delete their own injuries.
     """
     user_id = get_current_user_id(authorization)
@@ -231,5 +266,21 @@ def delete_injury(
     # Permanently delete from database
     db.delete(injury)
     db.commit()
+
+    # Trigger AI regeneration check in background
+    def trigger_regen():
+        from app.routers.ai import should_regenerate_plan
+        from app.database import SessionLocal
+        bg_db = SessionLocal()
+        try:
+            should_regen, reason = should_regenerate_plan(user_id, bg_db)
+            if should_regen:
+                print(f"✅ Injury deleted - AI regeneration needed: {reason}")
+        except Exception as e:
+            print(f"❌ Injury deletion regeneration check failed: {e}")
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(trigger_regen)
 
     return {"message": "Injury deleted successfully"}

@@ -122,6 +122,15 @@ The intensity field MUST match the schedule above exactly.
 ATHLETE: Age {age}, Position {position} ({position_needs})
 INJURIES: {injuries_text}
 UNAVAILABLE: {', '.join(unavailable_dates) or 'None'}
+RUGBY SCHEDULE: {', '.join(rugby_schedule) if rugby_schedule else 'No scheduled matches or training'}
+RECENT WORKOUT PATTERN: {skip_pattern}
+
+FORMATTING RULES FOR WORKOUT DESCRIPTIONS:
+- Format each exercise on a new line
+- Use Exercise Name: details format (no markdown asterisks)
+- Example: "Squats: 3×8 at 70% 1RM\\nRomanian Deadlifts: 3×10\\nStep-ups: 3×12 each leg"
+- NO paragraphs - only line breaks between exercises
+- Exercise name before colon, sets/reps/details after colon
 
 Generate as valid JSON only:
 {{
@@ -137,7 +146,10 @@ Rules:
 - Low intensity = yoga, walking only
 - High intensity = heavy lifting, sprints
 - Moderate = tempo runs, 70-75% weights
-- Match days = rest
+- Only create rest days when there is an actual scheduled match or rugby training event in the RUGBY SCHEDULE above - do not create hypothetical pre-match rest days
+- If user has skipped multiple workouts, make the plan slightly easier
+- Format all workout details with exercise names before colon, sets/reps after
+- One exercise per line with \\n line breaks
 - Use British English"""
 
     try:

@@ -41,8 +41,8 @@ import {
     ActivityIndicator,
     KeyboardAvoidingView,
     Platform,
-
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { workoutService, cycleService, aiService  } from '../services/api';
@@ -104,7 +104,7 @@ export default function WorkoutScreen() {
     const [loading, setLoading] = useState(true);
     const [regenerating, setRegenerating] = useState(false);
     const [initialLoad, setInitialLoad] = useState(true);
-    const [weekOffset, setWeekOffset] = useState(0); // 0 = current week, -1 = last week, +1 = next week
+    const [weekOffset, setWeekOffset] = useState(0);
     const [weekData, setWeekData] = useState<WorkoutDay[]>([]);
     const [selectedDay, setSelectedDay] = useState<WorkoutDay | null>(null);
 
@@ -118,17 +118,24 @@ export default function WorkoutScreen() {
 
     // Rugby event form states
     const [rugbyEventType, setRugbyEventType] = useState<'Training' | 'Match'>('Training');
-    const [rugbyDate, setRugbyDate] = useState('');
-    const [rugbyTime, setRugbyTime] = useState('');
+    const [rugbyDateObj, setRugbyDateObj] = useState(new Date());
+    const [showRugbyDatePicker, setShowRugbyDatePicker] = useState(false);
+    const [rugbyTimeObj, setRugbyTimeObj] = useState(new Date());
+    const [showRugbyTimePicker, setShowRugbyTimePicker] = useState(false);
+    const [rugbyWarmupTimeObj, setRugbyWarmupTimeObj] = useState(new Date());
+    const [showRugbyWarmupPicker, setShowRugbyWarmupPicker] = useState(false);
+    const [rugbyKickoffTimeObj, setRugbyKickoffTimeObj] = useState(new Date());
+    const [showRugbyKickoffPicker, setShowRugbyKickoffPicker] = useState(false);
     const [rugbyLocation, setRugbyLocation] = useState('');
     const [rugbyOpponent, setRugbyOpponent] = useState('');
     const [rugbyDuration, setRugbyDuration] = useState('');
-    const [rugbyWarmupTime, setRugbyWarmupTime] = useState('');
-    const [rugbyKickoffTime, setRugbyKickoffTime] = useState('');
 
     // Run logging form states
     const [runDistance, setRunDistance] = useState('');
-    const [runDuration, setRunDuration] = useState('');
+    const [runDurationHours, setRunDurationHours] = useState(0);
+    const [runDurationMinutes, setRunDurationMinutes] = useState(0);
+    const [runDurationSeconds, setRunDurationSeconds] = useState(0);
+    const [showRunDurationPicker, setShowRunDurationPicker] = useState(false);
     const [runNotes, setRunNotes] = useState('');
 
     // Gym logging form states
@@ -140,11 +147,14 @@ export default function WorkoutScreen() {
     // Unavailable days states
     const [unavailableDays, setUnavailableDays] = useState<any[]>([]);
 
-    // Cache refs for stable data (avoids refetching every focus)
+    // Cache refs
     const cachedSettings = React.useRef<any>(null);
     const cachedLoggedDays = React.useRef<any>(null);
     const cachedAiPlan = React.useRef<any>(null);
     const cachedUnavailable = React.useRef<any>(null);
+    const pollingInterval = React.useRef<NodeJS.Timeout | null>(null);
+    const lastKnownPlanId = React.useRef<number | null>(null);
+
     const waitForNewPlan = async (oldPlanId?: number, maxWait = 30000) => {
         const start = Date.now();
         while (Date.now() - start < maxWait) {
@@ -159,33 +169,96 @@ export default function WorkoutScreen() {
         return null;
     };
 
+    const formatDateToDDMMYYYY = (date: Date): string => {
+        const day = date.getDate().toString().padStart(2, '0');
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const year = date.getFullYear();
+        return `${day}/${month}/${year}`;
+    };
 
-    /**
-     * Reload week data when screen gains focus or week offset changes.
-     */
+    const formatTimeToHHMM = (date: Date): string => {
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return `${hours}:${minutes}`;
+    };
+
+    const handleRugbyDateChange = (event: any, selectedDate?: Date) => {
+        if (Platform.OS === 'android') {
+            setShowRugbyDatePicker(false);
+        }
+        if (selectedDate) setRugbyDateObj(selectedDate);
+    };
+
+    const handleRugbyTimeChange = (event: any, selectedTime?: Date) => {
+        if (Platform.OS === 'android') {
+            setShowRugbyTimePicker(false);
+        }
+        if (selectedTime) setRugbyTimeObj(selectedTime);
+    };
+
+    const handleRugbyWarmupChange = (event: any, selectedTime?: Date) => {
+        if (Platform.OS === 'android') {
+            setShowRugbyWarmupPicker(false);
+        }
+        if (selectedTime) setRugbyWarmupTimeObj(selectedTime);
+    };
+
+    const handleRugbyKickoffChange = (event: any, selectedTime?: Date) => {
+        if (Platform.OS === 'android') {
+            setShowRugbyKickoffPicker(false);
+        }
+        if (selectedTime) setRugbyKickoffTimeObj(selectedTime);
+    };
+
     useFocusEffect(
         React.useCallback(() => {
-            // Always fetch fresh data on screen focus
             cachedAiPlan.current = null;
             cachedLoggedDays.current = null;
             cachedSettings.current = null;
             loadWeekData();
         }, [weekOffset])
     );
+    // Poll for plan updates every 5 seconds
+    React.useEffect(() => {
+        pollingInterval.current = setInterval(checkForPlanUpdates, 5000);
 
-    /**
-     * Load week data: workouts, rugby events, and cycle phases.
-     * Generates Monday-Sunday week based on weekOffset.
-     */
+        return () => {
+            if (pollingInterval.current) {
+                clearInterval(pollingInterval.current);
+                pollingInterval.current = null;
+            }
+        };
+    }, []);
+
+    const checkForPlanUpdates = async () => {
+        try {
+            const newPlan = await aiService.getCurrentPlan();
+            const newPlanId = newPlan?.plan_id;
+
+            // First time loading - just store the ID
+            if (lastKnownPlanId.current === null) {
+                lastKnownPlanId.current = newPlanId;
+                return;
+            }
+
+            // Plan changed! Show loading and reload
+            if (newPlanId && newPlanId !== lastKnownPlanId.current) {
+                console.log(`✅ Plan updated: ${lastKnownPlanId.current} → ${newPlanId}`);
+                lastKnownPlanId.current = newPlanId;
+                cachedAiPlan.current = null;
+                setRegenerating(true);
+                await loadWeekData();
+            }
+        } catch (e) {
+            console.log('Plan check failed:', e);
+        }
+    };
     const loadWeekData = async () => {
         try {
             if (weekData.length === 0) setLoading(true);
 
-            // Generate week dates (Monday-Sunday)
             const today = new Date();
             const weekStart = new Date(today);
-
-            // Convert to Monday-based week: Monday=0, Tuesday=1, ..., Sunday=6
             const dayFromMonday = (weekStart.getDay() + 6) % 7;
             weekStart.setDate(weekStart.getDate() - dayFromMonday + (weekOffset * 7));
 
@@ -196,7 +269,6 @@ export default function WorkoutScreen() {
                 dates.push(date);
             }
 
-            // Fetch workouts and rugby events for this week
             const startDate = dates[0].toISOString().split('T')[0];
             const endDate = dates[6].toISOString().split('T')[0];
 
@@ -209,28 +281,24 @@ export default function WorkoutScreen() {
                 cachedUnavailable.current ? Promise.resolve(cachedUnavailable.current) : aiService.getUnavailableDays().catch(() => []),
             ]);
 
-            // Cache stable data
             if (!cachedSettings.current) cachedSettings.current = settings;
             if (!cachedLoggedDays.current) cachedLoggedDays.current = loggedDays;
             if (!cachedAiPlan.current) cachedAiPlan.current = aiPlanData;
+            if (aiPlanData?.plan_id && lastKnownPlanId.current === null) {
+                lastKnownPlanId.current = aiPlanData.plan_id;
+            }
             if (!cachedUnavailable.current) cachedUnavailable.current = unavailableDaysData;
 
             setUnavailableDays(unavailableDaysData);
 
-
-            // Calculate cycle phases for all dates in week
             const cyclePhases = calculateCyclePhasesForRange(loggedDays, settings);
-
-            // Build week data structure (Monday-Sunday)
             const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
             const dayShorts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
             const weekDays: WorkoutDay[] = dates.map((date, index) => {
                 const dateStr = date.toISOString().split('T')[0];
-
                 const dayWorkouts = workouts.filter((w: Workout) => w.date === dateStr);
                 const dayEvents = rugbyEvents.filter((e: RugbyEvent) => e.date === dateStr);
-
                 const phaseInfo = cyclePhases[dateStr] || { phase: 'Unknown', phaseColor: colors.textSecondary };
 
                 return {
@@ -241,30 +309,24 @@ export default function WorkoutScreen() {
                     phaseColor: phaseInfo.phaseColor,
                     workouts: dayWorkouts,
                     rugbyEvents: dayEvents,
-                    aiRecommendation: null, // Will be filled in next step
+                    aiRecommendation: null,
                 };
-
             });
 
-            // Calculate AI recommendations for each day
             let aiPlanWorkouts: any = {};
 
             if (aiPlanData?.plan) {
                 const planCreatedStr = aiPlanData.created_at.split('T')[0];
                 const planCreatedDate = new Date(planCreatedStr + 'T00:00:00');
 
-                // First, build the aiPlanWorkouts lookup
                 weekDays.forEach(day => {
                     const dayDate = new Date(day.date);
                     const daysSinceStart = Math.floor((dayDate.getTime() - planCreatedDate.getTime()) / (1000 * 60 * 60 * 24));
-                    const planDay = ((daysSinceStart % 28) + 28) % 28 + 1; // 1-28
-
-                    // Find the workout for this day (handle both 1-28 and 1-7 per week numbering)
+                    const planDay = ((daysSinceStart % 28) + 28) % 28 + 1;
                     const planWeek = Math.floor((planDay - 1) / 7);
                     const planDayInWeek = ((planDay - 1) % 7) + 1;
 
                     for (const week of aiPlanData.plan.weeks || []) {
-                        // Try continuous numbering first (1-28)
                         const dayWorkout = week.days?.find((d: any) => d.day_number === planDay);
                         if (dayWorkout) {
                             aiPlanWorkouts[day.date] = dayWorkout;
@@ -272,7 +334,6 @@ export default function WorkoutScreen() {
                         }
                     }
 
-                    // Fallback: weekly numbering (1-7 per week)
                     if (!aiPlanWorkouts[day.date]) {
                         const targetWeek = aiPlanData.plan.weeks?.[planWeek];
                         if (targetWeek) {
@@ -284,13 +345,8 @@ export default function WorkoutScreen() {
                     }
                 });
 
-
-
-                // Then assign to each day
                 weekDays.forEach(day => {
                     day.aiRecommendation = aiPlanWorkouts[day.date] || null;
-
-                    // Check if day is unavailable
                     const unavailable = unavailableDaysData.find((ud: any) => ud.date === day.date);
                     day.isUnavailable = !!unavailable;
                     day.unavailableReason = unavailable?.reason || '';
@@ -308,13 +364,6 @@ export default function WorkoutScreen() {
         }
     };
 
-
-
-
-
-    /**
-     * Format week range as "Mon DD - Mon DD".
-     */
     const getWeekRange = () => {
         if (weekData.length === 0) return '';
         const startDate = new Date(weekData[0].date);
@@ -328,71 +377,6 @@ export default function WorkoutScreen() {
         return `${formatDate(startDate)} - ${formatDate(endDate)}`;
     };
 
-    /**
-     * Format date input as DD/MM/YYYY (auto-inserts slashes).
-     */
-    const handleDateChange = (text: string) => {
-        const cleaned = text.replace(/\D/g, '');
-        let formatted = '';
-        if (cleaned.length > 0) {
-            formatted = cleaned.substring(0, 2);
-            if (cleaned.length >= 3) {
-                formatted += '/' + cleaned.substring(2, 4);
-            }
-            if (cleaned.length >= 5) {
-                formatted += '/' + cleaned.substring(4, 8);
-            }
-        }
-        setRugbyDate(formatted);
-    };
-
-    /**
-     * Format time input as HH:MM (auto-inserts colon).
-     */
-    const handleTimeChange = (text: string) => {
-        const cleaned = text.replace(/\D/g, '');
-        let formatted = '';
-        if (cleaned.length > 0) {
-            formatted = cleaned.substring(0, 2);
-            if (cleaned.length >= 3) {
-                formatted += ':' + cleaned.substring(2, 4);
-            }
-        }
-        setRugbyTime(formatted);
-    };
-
-    /**
-     * Format run time input as HH:MM:SS (auto-inserts colons).
-     */
-    const handleRunTimeChange = (text: string) => {
-        const cleaned = text.replace(/\D/g, '');
-        let formatted = '';
-        if (cleaned.length > 0) {
-            formatted = cleaned.substring(0, 2);
-            if (cleaned.length >= 3) {
-                formatted += ':' + cleaned.substring(2, 4);
-            }
-            if (cleaned.length >= 5) {
-                formatted += ':' + cleaned.substring(4, 6);
-            }
-        }
-        setRunDuration(formatted);
-    };
-
-    /**
-     * Convert ISO date (YYYY-MM-DD) to DD/MM/YYYY for display.
-     */
-    const formatDateToDDMMYYYY = (isoDate: string): string => {
-        const date = new Date(isoDate);
-        const day = date.getDate().toString().padStart(2, '0');
-        const month = (date.getMonth() + 1).toString().padStart(2, '0');
-        const year = date.getFullYear();
-        return `${day}/${month}/${year}`;
-    };
-
-    /**
-     * Open day detail modal showing workouts and rugby events.
-     */
     const handleDayPress = (day: WorkoutDay) => {
         setSelectedDay(day);
         setModalVisible(true);
@@ -401,55 +385,35 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Close day modal and open workout type selection.
-     */
     const handleOpenLogWorkout = () => {
         setModalVisible(false);
         setWorkoutTypeSelection(true);
     };
 
-    /**
-     * Select workout type (Run/Gym) and open respective logging form.
-     */
     const handleSelectWorkoutType = (type: 'Run' | 'Gym') => {
         setSelectedWorkoutType(type);
         setWorkoutTypeSelection(false);
         setLogWorkoutModalVisible(true);
     };
 
-    /**
-     * Add rugby event (training or match) to calendar.
-     * Validates date format before submission.
-     */
     const [submitting, setSubmitting] = useState(false);
 
     const handleAddRugbyEvent = async () => {
         if (submitting) return;
-        if (!rugbyDate || rugbyDate.length !== 10) {
-            Alert.alert('Error', 'Please enter a complete date (DD/MM/YYYY)');
-            return;
-        }
 
         try {
             setSubmitting(true);
-            console.log('Adding rugby event with data:', {
-                date: rugbyDate,
-                type: rugbyEventType,
-                time: rugbyTime,
-                location: rugbyLocation,
-                opponent: rugbyEventType === 'Match' ? rugbyOpponent : undefined
-            });
+            const rugbyDate = formatDateToDDMMYYYY(rugbyDateObj);
 
             await workoutService.addRugbyEvent(
                 rugbyDate,
                 rugbyEventType,
-                rugbyEventType === 'Training' ? rugbyTime : undefined,
+                rugbyEventType === 'Training' ? formatTimeToHHMM(rugbyTimeObj) : undefined,
                 rugbyLocation,
                 rugbyEventType === 'Match' ? rugbyOpponent : undefined,
                 rugbyDuration ? parseInt(rugbyDuration) : undefined,
-                rugbyEventType === 'Match' ? rugbyWarmupTime : undefined,
-                rugbyEventType === 'Match' ? rugbyKickoffTime : undefined
+                rugbyEventType === 'Match' ? formatTimeToHHMM(rugbyWarmupTimeObj) : undefined,
+                rugbyEventType === 'Match' ? formatTimeToHHMM(rugbyKickoffTimeObj) : undefined
             );
 
             setSubmitting(false);
@@ -457,13 +421,9 @@ export default function WorkoutScreen() {
             cachedAiPlan.current = null;
             setRegenerating(true);
             setRugbyModalVisible(false);
-            setRugbyDate('');
-            setRugbyTime('');
             setRugbyLocation('');
             setRugbyOpponent('');
             setRugbyDuration('');
-            setRugbyWarmupTime('');
-            setRugbyKickoffTime('');
             const currentPlanId = cachedAiPlan.current?.plan_id;
             cachedAiPlan.current = null;
             aiService.regeneratePlan().then(() => {
@@ -475,34 +435,27 @@ export default function WorkoutScreen() {
                 setRegenerating(false);
                 console.log('Plan regeneration failed');
             });
-        }  catch (error: any) {
+        } catch (error: any) {
             setSubmitting(false);
             console.error('Error adding rugby event:', error);
-        console.error('Error details:', error.response?.data || error.message);
-        Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
-    }
-
+            Alert.alert('Error', `Failed to add rugby event: ${error.response?.data?.detail || error.message}`);
+        }
     };
 
-    /**
-     * Log run workout with automatic pace calculation.
-     * Converts HH:MM to HH:MM:SS for backend.
-     */
     const handleLogRun = async () => {
-        if (!runDistance || !runDuration) {
-            Alert.alert('Error', 'Please enter distance and time');
+        if (!runDistance) {
+            Alert.alert('Error', 'Please enter distance');
             return;
         }
 
         if (!selectedDay) return;
 
         try {
-            const dateFormatted = formatDateToDDMMYYYY(selectedDay.date);
-
-            // Convert HH:MM to HH:MM:SS for backend
-            const durationFormatted = runDuration.includes(':') && runDuration.split(':').length === 2
-                ? `${runDuration}:00`
-                : runDuration;
+            const dateFormatted = formatDateToDDMMYYYY(new Date(selectedDay.date));
+            const hours = runDurationHours.toString().padStart(2, '0');
+            const minutes = runDurationMinutes.toString().padStart(2, '0');
+            const seconds = runDurationSeconds.toString().padStart(2, '0');
+            const durationFormatted = `${hours}:${minutes}:${seconds}`;
 
             const result = await workoutService.logRun(
                 dateFormatted,
@@ -514,7 +467,9 @@ export default function WorkoutScreen() {
             Alert.alert('Success', `Run logged successfully! 🏃‍♀️\n\nPace: ${result.pace}`);
             setLogWorkoutModalVisible(false);
             setRunDistance('');
-            setRunDuration('');
+            setRunDurationHours(0);
+            setRunDurationMinutes(0);
+            setRunDurationSeconds(0);
             setRunNotes('');
             setSelectedWorkoutType(null);
             setModalVisible(false);
@@ -525,10 +480,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Log gym workout with exercises, sets, reps, and weight.
-     * Filters out empty exercises before submission.
-     */
     const handleLogGym = async () => {
         if (!selectedDay) return;
 
@@ -539,7 +490,7 @@ export default function WorkoutScreen() {
         }
 
         try {
-            const dateFormatted = formatDateToDDMMYYYY(selectedDay.date);
+            const dateFormatted = formatDateToDDMMYYYY(new Date(selectedDay.date));
             await workoutService.logGym(dateFormatted, validExercises, gymNotes);
 
             Alert.alert('Success', 'Gym session logged successfully! 💪');
@@ -548,49 +499,34 @@ export default function WorkoutScreen() {
             setGymNotes('');
             setSelectedWorkoutType(null);
             setModalVisible(false);
-
+            loadWeekData();
         } catch (error) {
             console.error('Error logging gym:', error);
             Alert.alert('Error', 'Failed to log gym session');
         }
     };
 
-    /**
-     * Add new exercise to gym workout form.
-     */
     const addGymExercise = () => {
         setGymExercises([...gymExercises, { name: '', sets: [{ reps: '', weight: '' }] }]);
     };
 
-    /**
-     * Remove exercise from gym workout form.
-     */
     const removeGymExercise = (index: number) => {
         const newExercises = gymExercises.filter((_, i) => i !== index);
         setGymExercises(newExercises);
     };
 
-    /**
-     * Update exercise name in gym workout form.
-     */
     const updateGymExerciseName = (exerciseIndex: number, name: string) => {
         const newExercises = [...gymExercises];
         newExercises[exerciseIndex].name = name;
         setGymExercises(newExercises);
     };
 
-    /**
-     * Add new set to exercise.
-     */
     const addSet = (exerciseIndex: number) => {
         const newExercises = [...gymExercises];
         newExercises[exerciseIndex].sets.push({ reps: '', weight: '' });
         setGymExercises(newExercises);
     };
 
-    /**
-     * Remove set from exercise (minimum 1 set required).
-     */
     const removeSet = (exerciseIndex: number, setIndex: number) => {
         const newExercises = [...gymExercises];
         if (newExercises[exerciseIndex].sets.length > 1) {
@@ -599,18 +535,12 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Update set reps or weight.
-     */
     const updateSet = (exerciseIndex: number, setIndex: number, field: 'reps' | 'weight', value: string) => {
         const newExercises = [...gymExercises];
         newExercises[exerciseIndex].sets[setIndex][field] = value;
         setGymExercises(newExercises);
     };
 
-    /**
-     * Mark workout as complete (not currently used in UI).
-     */
     const handleMarkComplete = async (workoutId: number) => {
         try {
             await workoutService.completeWorkout(workoutId);
@@ -623,9 +553,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Skip workout (marks as skipped, triggers AI adaptation message).
-     */
     const handleSkipWorkout = async (workoutId: number) => {
         try {
             const result = await workoutService.skipWorkout(workoutId);
@@ -649,9 +576,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Delete workout with confirmation.
-     */
     const handleDeleteWorkout = async (workoutId: number, workoutType: string) => {
         Alert.alert(
             'Delete Workout',
@@ -688,9 +612,6 @@ export default function WorkoutScreen() {
         );
     };
 
-    /**
-     * Cancel rugby event (marks as skipped, triggers AI adaptation message).
-     */
     const handleSkipRugbyEvent = async (eventId: number, eventType: string) => {
         try {
             const result = await workoutService.skipRugbyEvent(eventId);
@@ -714,9 +635,6 @@ export default function WorkoutScreen() {
         }
     };
 
-    /**
-     * Delete rugby event with confirmation.
-     */
     const handleDeleteRugbyEvent = async (eventId: number, eventType: string) => {
         Alert.alert(
             'Delete Rugby Event',
@@ -753,21 +671,14 @@ export default function WorkoutScreen() {
         );
     };
 
-    /**
-     * Navigate to previous week.
-     */
     const handlePreviousWeek = () => {
         setWeekOffset(weekOffset - 1);
     };
 
-    /**
-     * Navigate to next week.
-     */
     const handleNextWeek = () => {
         setWeekOffset(weekOffset + 1);
     };
 
-    // Loading state
     if (loading || regenerating) {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 40 }]}>
@@ -784,13 +695,11 @@ export default function WorkoutScreen() {
 
     return (
         <View style={styles.container}>
-            {/* Header */}
             <View style={styles.header}>
                 <Text style={styles.headerTitle}>Workout Calendar</Text>
             </View>
 
             <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-                {/* Week Navigation (chevrons + date range) */}
                 <View style={styles.weekNavigation}>
                     <TouchableOpacity style={styles.navButton} onPress={handlePreviousWeek}>
                         <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
@@ -801,7 +710,6 @@ export default function WorkoutScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* Add Rugby Event Button */}
                 <View style={styles.addRugbyContainer}>
                     <TouchableOpacity
                         style={styles.addRugbyButton}
@@ -812,9 +720,6 @@ export default function WorkoutScreen() {
                     </TouchableOpacity>
                 </View>
 
-
-
-                {/* Week Days List */}
                 <View style={styles.daysSection}>
                     <Text style={styles.sectionTitle}>THIS WEEK</Text>
 
@@ -825,31 +730,23 @@ export default function WorkoutScreen() {
                             onPress={() => handleDayPress(day)}
                             activeOpacity={0.7}
                         >
-                            {/* Left: Date, rugby icons, phase bar */}
                             <View style={styles.dayLeft}>
                                 <Text style={styles.dayNameText}>{day.dayShort}</Text>
                                 <Text style={styles.dateNumberText}>
                                     {new Date(day.date).getDate()}
                                 </Text>
 
-
-
-                                {/* Unavailable indicator */}
                                 {day.isUnavailable && (
                                     <Ionicons name="ban" size={16} color="#E74C3C" style={{ marginTop: 4 }} />
                                 )}
-
                             </View>
 
-                            {/* Middle: Phase, AI, Rugby, Workouts */}
                             <View style={styles.dayMiddle}>
-                                {/* Phase indicator */}
                                 <View style={styles.phaseTag}>
                                     <View style={[styles.phaseDot, { backgroundColor: day.phaseColor }]} />
                                     <Text style={styles.phaseText}>{day.phase}</Text>
                                 </View>
 
-                                {/* AI Recommendation */}
                                 {day.aiRecommendation && (
                                     <View style={styles.aiRecommendationBrief}>
                                         <Ionicons name="sparkles" size={14} color={colors.sageGreen} />
@@ -859,25 +756,22 @@ export default function WorkoutScreen() {
                                     </View>
                                 )}
 
-                                {/* Rugby events */}
                                 {day.rugbyEvents.length > 0 && day.rugbyEvents.map((event, idx) => (
                                     <View key={idx} style={styles.rugbyEventBrief}>
-                                                <Ionicons
-                                                    name={event.is_skipped ? "close-circle" : "american-football"}
-                                                    size={14}
-                                                    color={event.is_skipped ? "#E74C3C" : colors.softPink}
-                                                />
-                                                <Text style={[
-                                                    styles.rugbyEventText,
-                                                    event.is_skipped && styles.rugbyEventTextSkipped
-                                                ]}>
-                                                    Rugby {event.rugby_type || 'Training'} - {event.kickoff_time ? `KO ${event.kickoff_time}` : event.time} {event.is_skipped && '(Cancelled)'}
-                                                </Text>
+                                        <Ionicons
+                                            name={event.is_skipped ? "close-circle" : "american-football"}
+                                            size={14}
+                                            color={event.is_skipped ? "#E74C3C" : colors.softPink}
+                                        />
+                                        <Text style={[
+                                            styles.rugbyEventText,
+                                            event.is_skipped && styles.rugbyEventTextSkipped
+                                        ]}>
+                                            Rugby {event.rugby_type || 'Training'} - {event.kickoff_time ? `KO ${event.kickoff_time}` : event.time} {event.is_skipped && '(Cancelled)'}
+                                        </Text>
                                     </View>
                                 ))}
 
-
-                                {/* Logged workouts */}
                                 {day.workouts.length > 0 ? (
                                     <View style={styles.workoutsList}>
                                         {day.workouts.map((workout, idx) => (
@@ -902,7 +796,6 @@ export default function WorkoutScreen() {
                                 ) : null}
                             </View>
 
-                            {/* Right: Chevron icon */}
                             <View style={styles.dayRight}>
                                 <Ionicons name="chevron-forward" size={24} color={colors.textSecondary} />
                             </View>
@@ -913,18 +806,17 @@ export default function WorkoutScreen() {
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {/* Day Detail Modal - Shows workouts and rugby events for selected day */}
+            {/* Day Detail Modal */}
             <Modal statusBarTranslucent={true}
-                animationType="slide"
-                transparent={true}
-                visible={modalVisible}
-                onRequestClose={() => setModalVisible(false)}
+                   animationType="slide"
+                   transparent={true}
+                   visible={modalVisible}
+                   onRequestClose={() => setModalVisible(false)}
             >
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         {selectedDay && (
                             <>
-                                {/* Modal header with date and phase */}
                                 <View style={styles.modalHeader}>
                                     <View>
                                         <Text style={styles.modalDate}>
@@ -945,17 +837,14 @@ export default function WorkoutScreen() {
 
                                 <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
 
-                                {/* Log Workout Button */}
-                                <TouchableOpacity
-                                    style={styles.logWorkoutButton}
-                                    onPress={handleOpenLogWorkout}
-                                >
-                                    <Ionicons name="add-circle" size={20} color={colors.background} />
-                                    <Text style={styles.logWorkoutButtonText}>Log Workout</Text>
-                                </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.logWorkoutButton}
+                                        onPress={handleOpenLogWorkout}
+                                    >
+                                        <Ionicons name="add-circle" size={20} color={colors.background} />
+                                        <Text style={styles.logWorkoutButtonText}>Log Workout</Text>
+                                    </TouchableOpacity>
 
-
-                                    {/* Mark Unavailable */}
                                     {!selectedDay.isUnavailable ? (
                                         <TouchableOpacity
                                             style={styles.markUnavailableButton}
@@ -1008,7 +897,7 @@ export default function WorkoutScreen() {
                                             </TouchableOpacity>
                                         </View>
                                     )}
-                                    {/* Rugby Events Section */}
+
                                     {selectedDay.rugbyEvents.length > 0 && (
                                         <View style={styles.rugbyEventsSection}>
                                             <Text style={styles.modalSectionTitle}>Rugby Events</Text>
@@ -1053,7 +942,6 @@ export default function WorkoutScreen() {
                                         </View>
                                     )}
 
-                                    {/* Logged Workouts Section */}
                                     {selectedDay.workouts.length > 0 ? (
                                         <View style={styles.loggedWorkoutsSection}>
                                             <Text style={styles.modalSectionTitle}>Logged Workouts</Text>
@@ -1064,7 +952,6 @@ export default function WorkoutScreen() {
                                                             <Text style={styles.detailedWorkoutType}>
                                                                 {workout.type === 'run' ? 'Run' : 'Gym Session'}
                                                             </Text>
-                                                            {/* Run details: distance, duration, pace */}
                                                             {workout.type === 'run' && (
                                                                 <View style={styles.workoutMetaRow}>
                                                                     <Text style={styles.metaText}>
@@ -1072,14 +959,12 @@ export default function WorkoutScreen() {
                                                                     </Text>
                                                                 </View>
                                                             )}
-                                                            {/* Gym details: exercise count */}
                                                             {workout.type === 'gym' && workout.exercises && (
                                                                 <Text style={styles.metaText}>
                                                                     {workout.exercises.length} exercises
                                                                 </Text>
                                                             )}
                                                         </View>
-                                                        {/* Completion status badges */}
                                                         {workout.is_completed && (
                                                             <View>
                                                                 <Ionicons name="checkmark-circle" size={32} color={colors.sageGreen} />
@@ -1094,12 +979,10 @@ export default function WorkoutScreen() {
                                                         )}
                                                     </View>
 
-                                                    {/* Workout notes */}
                                                     {workout.notes && (
                                                         <Text style={styles.workoutNotes}>Notes: {workout.notes}</Text>
                                                     )}
 
-                                                    {/* Gym exercise details */}
                                                     {workout.type === 'gym' && workout.exercises && (
                                                         <View style={styles.exerciseList}>
                                                             <Text style={styles.exerciseTitle}>Exercises:</Text>
@@ -1121,7 +1004,6 @@ export default function WorkoutScreen() {
                                                         </View>
                                                     )}
 
-                                                    {/* Delete workout button */}
                                                     <TouchableOpacity
                                                         onPress={() => handleDeleteWorkout(workout.id, workout.type === 'run' ? 'run' : 'gym session')}
                                                         style={{ padding: 8, position: 'absolute', top: 12, right: 12 }}
@@ -1141,18 +1023,16 @@ export default function WorkoutScreen() {
                                         </View>
                                     ) : null}
 
-                                    {/* AI Recommendation Section */}
                                     {selectedDay.aiRecommendation && (
                                         <View style={styles.aiRecommendationSection}>
                                             <Text style={styles.modalSectionTitle}>AI Generated Workout</Text>
                                             {(() => {
+                                                const details = selectedDay.aiRecommendation.details || '';
+                                                const lines = details.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 0);
 
-                                        const details = selectedDay.aiRecommendation.details || '';
-                                        const lines = details.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 0);
-
-                                        let warmUp = '';
-                                        let coolDown = '';
-                                        const exercises: string[] = [];
+                                                let warmUp = '';
+                                                let coolDown = '';
+                                                const exercises: string[] = [];
 
                                                 lines.forEach((line: string) => {
                                                     const lower = line.toLowerCase();
@@ -1161,7 +1041,6 @@ export default function WorkoutScreen() {
                                                     } else if (lower.startsWith('cool-down') || lower.startsWith('cool down') || lower.startsWith('dynamic cool')) {
                                                         coolDown = line.replace(/^(dynamic\s+)?cool-?\s*down[:\s(]*/i, '').replace(/\)$/, '');
                                                     } else if (lower.startsWith('workout:') || lower.startsWith('focus on') || lower.startsWith('prioritise')) {
-                                                        // general instruction - add as exercise
                                                         exercises.push(line);
                                                     } else if (/^\d+\./.test(line)) {
                                                         exercises.push(line.replace(/^\d+\.\s*/, ''));
@@ -1170,111 +1049,101 @@ export default function WorkoutScreen() {
                                                     }
                                                 });
 
-                                        const parseExercise = (exerciseLine: string) => {
-                                            const colonIndex = exerciseLine.indexOf(':');
-                                            if (colonIndex === -1) return { name: exerciseLine, setsInfo: '', extraInfo: '' };
+                                                const parseExercise = (exerciseLine: string) => {
+                                                    const colonIndex = exerciseLine.indexOf(':');
+                                                    if (colonIndex === -1) return { name: exerciseLine, setsInfo: '', extraInfo: '' };
 
-                                            const name = exerciseLine.substring(0, colonIndex).trim();
-                                            const rest = exerciseLine.substring(colonIndex + 1).trim();
+                                                    const name = exerciseLine.substring(0, colonIndex).trim();
+                                                    const rest = exerciseLine.substring(colonIndex + 1).trim();
 
-                                            // Split on first '. ' for sentences
-                                            const periodIndex = rest.indexOf('. ');
-                                            if (periodIndex !== -1) {
-                                                return { name, setsInfo: rest.substring(0, periodIndex + 1).trim(), extraInfo: rest.substring(periodIndex + 1).trim() };
-                                            }
+                                                    const periodIndex = rest.indexOf('. ');
+                                                    if (periodIndex !== -1) {
+                                                        return { name, setsInfo: rest.substring(0, periodIndex + 1).trim(), extraInfo: rest.substring(periodIndex + 1).trim() };
+                                                    }
 
-                                            // Extract parenthetical info after reps
-                                            const match = rest.match(/^(.*?\d+[-\d]*\s*reps?[^(]*?)\s*\(([^)]*)\)\s*$/);
-                                            if (match) {
-                                                return { name, setsInfo: match[1].trim(), extraInfo: match[2].trim() };
-                                            }
+                                                    const match = rest.match(/^(.*?\d+[-\d]*\s*reps?[^(]*?)\s*\(([^)]*)\)\s*$/);
+                                                    if (match) {
+                                                        return { name, setsInfo: match[1].trim(), extraInfo: match[2].trim() };
+                                                    }
 
-                                            return { name, setsInfo: rest, extraInfo: '' };
-                                        };
+                                                    return { name, setsInfo: rest, extraInfo: '' };
+                                                };
 
-                                        return (
-                                                <View style={styles.aiRecommendationCard}>
-                                                    {/* Title + intensity badge */}
-                                                    <View style={styles.aiCardTopRow}>
-                                                        <View style={styles.aiCardTitleGroup}>
-                                                            <Ionicons name="sparkles" size={18} color={colors.sageGreen} />
-                                                            <Text style={styles.aiCardTitle}>{selectedDay.aiRecommendation.title}</Text>
+                                                return (
+                                                    <View style={styles.aiRecommendationCard}>
+                                                        <View style={styles.aiCardTopRow}>
+                                                            <View style={styles.aiCardTitleGroup}>
+                                                                <Ionicons name="sparkles" size={18} color={colors.sageGreen} />
+                                                                <Text style={styles.aiCardTitle}>{selectedDay.aiRecommendation.title}</Text>
+                                                            </View>
+                                                            <View style={[styles.intensityBadge, {
+                                                                backgroundColor: selectedDay.aiRecommendation.intensity === 'high' ? '#EF5350' :
+                                                                    selectedDay.aiRecommendation.intensity === 'moderate' ? '#FFA726' : '#66BB6A'
+                                                            }]}>
+                                                                <Text style={styles.intensityText}>{selectedDay.aiRecommendation.intensity?.toUpperCase()}</Text>
+                                                            </View>
                                                         </View>
-                                                        <View style={[styles.intensityBadge, {
-                                                            backgroundColor: selectedDay.aiRecommendation.intensity === 'high' ? '#EF5350' :
-                                                                selectedDay.aiRecommendation.intensity === 'moderate' ? '#FFA726' : '#66BB6A'
-                                                        }]}>
-                                                            <Text style={styles.intensityText}>{selectedDay.aiRecommendation.intensity?.toUpperCase()}</Text>
+
+                                                        <View style={styles.aiTypeTag}>
+                                                            <Text style={styles.aiTypeText}>{selectedDay.aiRecommendation.workout_type?.toUpperCase()}</Text>
                                                         </View>
+
+                                                        {warmUp && (
+                                                            <>
+                                                                <Text style={styles.aiSectionBold}>Warm Up</Text>
+                                                                <Text style={styles.aiSectionText}>{warmUp}</Text>
+                                                            </>
+                                                        )}
+
+                                                        {exercises.length > 0 && (
+                                                            <>
+                                                                <View style={styles.aiDivider} />
+                                                                <Text style={styles.aiExerciseListTitle}>
+                                                                    {selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery' ? 'Details' : 'Exercises'}
+                                                                </Text>
+                                                                {exercises.map((exercise, index) => {
+                                                                    const { name, setsInfo, extraInfo } = parseExercise(exercise);
+                                                                    return (
+                                                                        <View key={index} style={[styles.aiExerciseItem, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
+                                                                            <Text style={[styles.aiExerciseName, (selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery') && { fontWeight: 'normal' }]}>{name}</Text>
+                                                                            {setsInfo ? <Text style={styles.aiExerciseSets}>{setsInfo}</Text> : null}
+                                                                            {extraInfo ? <Text style={styles.aiExerciseExtra}>{extraInfo}</Text> : null}
+                                                                        </View>
+                                                                    );
+                                                                })}
+                                                            </>
+                                                        )}
+
+                                                        {coolDown && (
+                                                            <>
+                                                                <View style={styles.aiDivider} />
+                                                                <Text style={styles.aiSectionBold}>Cool Down</Text>
+                                                                <Text style={styles.aiSectionText}>{coolDown}</Text>
+                                                            </>
+                                                        )}
+                                                        {!warmUp && exercises.length === 0 && !coolDown && (
+                                                            <Text style={styles.aiSectionText}>{details}</Text>
+                                                        )}
                                                     </View>
-
-                                                    {/* Type tag */}
-                                                    <View style={styles.aiTypeTag}>
-                                                        <Text style={styles.aiTypeText}>{selectedDay.aiRecommendation.workout_type?.toUpperCase()}</Text>
-                                                    </View>
-
-                                                    {/* Warm Up */}
-                                                    {warmUp && (
-                                                        <>
-                                                            <Text style={styles.aiSectionBold}>Warm Up</Text>
-                                                            <Text style={styles.aiSectionText}>{warmUp}</Text>
-                                                        </>
-                                                    )}
-
-                                                    {/* Main Exercises */}
-                                                    {exercises.length > 0 && (
-                                                        <>
-                                                            <View style={styles.aiDivider} />
-                                                            <Text style={styles.aiExerciseListTitle}>
-                                                                {selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery' ? 'Details' : 'Exercises'}
-                                                            </Text>
-                                                            {exercises.map((exercise, index) => {
-                                                                const { name, setsInfo, extraInfo } = parseExercise(exercise);
-                                                                return (
-                                                                    <View key={index} style={[styles.aiExerciseItem, index === exercises.length - 1 && { borderBottomWidth: 0 }]}>
-                                                                        <Text style={[styles.aiExerciseName, (selectedDay.aiRecommendation.workout_type === 'rest' || selectedDay.aiRecommendation.workout_type === 'active_recovery') && { fontWeight: 'normal' }]}>{name}</Text>
-                                                                        {setsInfo ? <Text style={styles.aiExerciseSets}>{setsInfo}</Text> : null}
-                                                                        {extraInfo ? <Text style={styles.aiExerciseExtra}>{extraInfo}</Text> : null}
-                                                                    </View>
-                                                                );
-                                                            })}
-                                                        </>
-                                                    )}
-
-                                                    {/* Cool Down */}
-                                                    {coolDown && (
-                                                        <>
-                                                            <View style={styles.aiDivider} />
-                                                            <Text style={styles.aiSectionBold}>Cool Down</Text>
-                                                            <Text style={styles.aiSectionText}>{coolDown}</Text>
-                                                        </>
-                                                    )}
-                                                    {/* Fallback: show full details if nothing was parsed */}
-                                                    {!warmUp && exercises.length === 0 && !coolDown && (
-                                                        <Text style={styles.aiSectionText}>{details}</Text>
-                                                    )}
-                                                </View>
-
-                                        );
-                                    })()}
+                                                );
+                                            })()}
                                         </View>
                                     )}
 
-
-                                <View style={{ height: 30 }} />
-                            </ScrollView>
+                                    <View style={{ height: 30 }} />
+                                </ScrollView>
                             </>
                         )}
                     </View>
                 </View>
             </Modal>
 
-            {/* Workout Type Selection Modal (Run or Gym) */}
+            {/* Workout Type Selection Modal */}
             <Modal statusBarTranslucent={true}
-                animationType="fade"
-                transparent={true}
-                visible={workoutTypeSelection}
-                onRequestClose={() => setWorkoutTypeSelection(false)}
+                   animationType="fade"
+                   transparent={true}
+                   visible={workoutTypeSelection}
+                   onRequestClose={() => setWorkoutTypeSelection(false)}
             >
                 <View style={styles.centeredModalOverlay}>
                     <View style={styles.selectionModal}>
@@ -1305,172 +1174,168 @@ export default function WorkoutScreen() {
                 </View>
             </Modal>
 
-
-
             {/* Add Rugby Event Modal */}
             <Modal statusBarTranslucent={true}
-                animationType="fade"
-                transparent={true}
-                visible={rugbyModalVisible}
-                onRequestClose={() => setRugbyModalVisible(false)}
+                   animationType="fade"
+                   transparent={true}
+                   visible={rugbyModalVisible}
+                   onRequestClose={() => setRugbyModalVisible(false)}
             >
                 <KeyboardAvoidingView
                     behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                     style={{ flex: 1 }}
                 >
+                    <View style={styles.centeredModalOverlay}>
+                        <View style={styles.centeredFormModal}>
+                            <View style={styles.formHeader}>
+                                <Text style={styles.formTitle}>Add Rugby Event</Text>
+                                <TouchableOpacity onPress={() => setRugbyModalVisible(false)}>
+                                    <Ionicons name="close-circle" size={32} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            </View>
 
-                <View style={styles.centeredModalOverlay}>
-                    <View style={styles.centeredFormModal}>
-                        <View style={styles.formHeader}>
-                            <Text style={styles.formTitle}>Add Rugby Event</Text>
-                            <TouchableOpacity onPress={() => setRugbyModalVisible(false)}>
-                                <Ionicons name="close-circle" size={32} color={colors.textSecondary} />
-                            </TouchableOpacity>
+                            <ScrollView style={styles.centeredFormScroll}>
+                                <View style={styles.toggleContainer}>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.toggleButton,
+                                            rugbyEventType === 'Training' && styles.toggleButtonActive
+                                        ]}
+                                        onPress={() => setRugbyEventType('Training')}
+                                    >
+                                        <Text style={[
+                                            styles.toggleButtonText,
+                                            rugbyEventType === 'Training' && styles.toggleButtonTextActive
+                                        ]}>Training</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.toggleButton,
+                                            rugbyEventType === 'Match' && styles.toggleButtonActive
+                                        ]}
+                                        onPress={() => setRugbyEventType('Match')}
+                                    >
+                                        <Text style={[
+                                            styles.toggleButtonText,
+                                            rugbyEventType === 'Match' && styles.toggleButtonTextActive
+                                        ]}>Match</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.inputLabel}>Date</Text>
+                                    <View style={styles.pickerContainer}>
+                                        <DateTimePicker
+                                            value={rugbyDateObj}
+                                            mode="date"
+                                            display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                            onChange={handleRugbyDateChange}
+                                        />
+                                    </View>
+                                </View>
+
+                                {rugbyEventType === 'Training' && (
+                                    <View style={styles.inputGroup}>
+                                        <Text style={styles.inputLabel}>Start Time</Text>
+                                        <View style={styles.pickerContainer}>
+                                            <DateTimePicker
+                                                value={rugbyTimeObj}
+                                                mode="time"
+                                                display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                                onChange={handleRugbyTimeChange}
+                                            />
+                                        </View>
+                                    </View>
+                                )}
+
+                                {rugbyEventType === 'Training' && (
+                                    <View style={styles.inputGroup}>
+                                        <Text style={styles.inputLabel}>Duration (minutes)</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="eg. 90"
+                                            value={rugbyDuration}
+                                            onChangeText={setRugbyDuration}
+                                            keyboardType="numeric"
+                                            placeholderTextColor={colors.textSecondary}
+                                        />
+                                    </View>
+                                )}
+
+                                {rugbyEventType === 'Match' && (
+                                    <>
+                                        <View style={styles.inputGroup}>
+                                            <Text style={styles.inputLabel}>Warm-up Time</Text>
+                                            <View style={styles.pickerContainer}>
+                                                <DateTimePicker
+                                                    value={rugbyWarmupTimeObj}
+                                                    mode="time"
+                                                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                                    onChange={handleRugbyWarmupChange}
+                                                />
+                                            </View>
+                                        </View>
+
+                                        <View style={styles.inputGroup}>
+                                            <Text style={styles.inputLabel}>Kick-off Time</Text>
+                                            <View style={styles.pickerContainer}>
+                                                <DateTimePicker
+                                                    value={rugbyKickoffTimeObj}
+                                                    mode="time"
+                                                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                                    onChange={handleRugbyKickoffChange}
+                                                />
+                                            </View>
+                                        </View>
+                                    </>
+                                )}
+
+                                <View style={styles.inputGroup}>
+                                    <Text style={styles.inputLabel}>Location</Text>
+                                    <TextInput
+                                        style={styles.textInput}
+                                        placeholder="eg. Training Ground"
+                                        value={rugbyLocation}
+                                        onChangeText={setRugbyLocation}
+                                        placeholderTextColor={colors.textSecondary}
+                                    />
+                                </View>
+
+                                {rugbyEventType === 'Match' && (
+                                    <View style={styles.inputGroup}>
+                                        <Text style={styles.inputLabel}>Opponent</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="eg. City RFC"
+                                            value={rugbyOpponent}
+                                            onChangeText={setRugbyOpponent}
+                                            placeholderTextColor={colors.textSecondary}
+                                        />
+                                    </View>
+                                )}
+
+                                <TouchableOpacity
+                                    style={styles.submitButton}
+                                    onPress={handleAddRugbyEvent}
+                                >
+                                    <Text style={styles.submitButtonText}>Add Event</Text>
+                                </TouchableOpacity>
+                            </ScrollView>
                         </View>
-
-                        <ScrollView style={styles.centeredFormScroll}>
-                            {/* Toggle between Training and Match */}
-                            <View style={styles.toggleContainer}>
-                                <TouchableOpacity
-                                    style={[
-                                        styles.toggleButton,
-                                        rugbyEventType === 'Training' && styles.toggleButtonActive
-                                    ]}
-                                    onPress={() => setRugbyEventType('Training')}
-                                >
-                                    <Text style={[
-                                        styles.toggleButtonText,
-                                        rugbyEventType === 'Training' && styles.toggleButtonTextActive
-                                    ]}>Training</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[
-                                        styles.toggleButton,
-                                        rugbyEventType === 'Match' && styles.toggleButtonActive
-                                    ]}
-                                    onPress={() => setRugbyEventType('Match')}
-                                >
-                                    <Text style={[
-                                        styles.toggleButtonText,
-                                        rugbyEventType === 'Match' && styles.toggleButtonTextActive
-                                    ]}>Match</Text>
-                                </TouchableOpacity>
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.inputLabel}>Date</Text>
-                                <TextInput
-                                    style={styles.textInput}
-                                    placeholder="DD/MM/YYYY"
-                                    value={rugbyDate}
-                                    onChangeText={handleDateChange}
-                                    keyboardType="numeric"
-                                    maxLength={10}
-                                    placeholderTextColor={colors.textSecondary}
-                                />
-                            </View>
-
-                            {rugbyEventType === 'Training' && (
-                                <View style={styles.inputGroup}>
-                                    <Text style={styles.inputLabel}>Start Time</Text>
-                                    <TextInput
-                                        style={styles.textInput}
-                                        placeholder="HH:MM"
-                                        value={rugbyTime}
-                                        onChangeText={handleTimeChange}
-                                        keyboardType="numeric"
-                                        maxLength={5}
-                                        placeholderTextColor={colors.textSecondary}
-                                    />
-                                </View>
-                            )}
-
-
-                            {/* Duration (for training) */}
-                            {rugbyEventType === 'Training' && (
-                                <View style={styles.inputGroup}>
-                                    <Text style={styles.inputLabel}>Duration (minutes)</Text>
-                                    <TextInput
-                                        style={styles.textInput}
-                                        placeholder="e.g., 90"
-                                        value={rugbyDuration}
-                                        onChangeText={setRugbyDuration}
-                                        keyboardType="numeric"
-                                        placeholderTextColor={colors.textSecondary}
-                                    />
-                                </View>
-                            )}
-
-                            {/* Match-day timings */}
-                            {rugbyEventType === 'Match' && (
-                                <>
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.inputLabel}>Warm-up Time</Text>
-                                        <TextInput
-                                            style={styles.textInput}
-                                            placeholder="HH:MM"
-                                            value={rugbyWarmupTime}
-                                            onChangeText={(text) => {
-                                                const cleaned = text.replace(/\D/g, '');
-                                                let formatted = '';
-                                                if (cleaned.length > 0) {
-                                                    formatted = cleaned.substring(0, 2);
-                                                    if (cleaned.length >= 3) formatted += ':' + cleaned.substring(2, 4);
-                                                }
-                                                setRugbyWarmupTime(formatted);
-                                            }}
-                                            keyboardType="numeric"
-                                            maxLength={5}
-                                            placeholderTextColor={colors.textSecondary}
-                                        />
-                                    </View>
-
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.inputLabel}>Kick-off Time</Text>
-                                        <TextInput
-                                            style={styles.textInput}
-                                            placeholder="HH:MM"
-                                            value={rugbyKickoffTime}
-                                            onChangeText={(text) => {
-                                                const cleaned = text.replace(/\D/g, '');
-                                                let formatted = '';
-                                                if (cleaned.length > 0) {
-                                                    formatted = cleaned.substring(0, 2);
-                                                    if (cleaned.length >= 3) formatted += ':' + cleaned.substring(2, 4);
-                                                }
-                                                setRugbyKickoffTime(formatted);
-                                            }}
-                                            keyboardType="numeric"
-                                            maxLength={5}
-                                            placeholderTextColor={colors.textSecondary}
-                                        />
-                                    </View>
-                                </>
-                            )}
-
-
-                            <TouchableOpacity
-                                style={styles.submitButton}
-                                onPress={handleAddRugbyEvent}
-                            >
-                                <Text style={styles.submitButtonText}>Add Event</Text>
-                            </TouchableOpacity>
-                        </ScrollView>
                     </View>
-                </View>
-          </KeyboardAvoidingView>
-        </Modal>
+                </KeyboardAvoidingView>
+            </Modal>
 
             {/* Log Run Modal */}
             {selectedWorkoutType === 'Run' && (
                 <Modal statusBarTranslucent={true}
-                    animationType="fade"
-                    transparent={true}
-                    visible={logWorkoutModalVisible}
-                    onRequestClose={() => {
-                        setLogWorkoutModalVisible(false);
-                        setSelectedWorkoutType(null);
-                    }}
+                       animationType="fade"
+                       transparent={true}
+                       visible={logWorkoutModalVisible}
+                       onRequestClose={() => {
+                           setLogWorkoutModalVisible(false);
+                           setSelectedWorkoutType(null);
+                       }}
                 >
                     <View style={styles.centeredModalOverlay}>
                         <View style={styles.centeredFormModal}>
@@ -1489,7 +1354,7 @@ export default function WorkoutScreen() {
                                     <Text style={styles.inputLabel}>Distance (km)</Text>
                                     <TextInput
                                         style={styles.textInput}
-                                        placeholder="e.g., 5.2"
+                                        placeholder="eg. 5.2"
                                         value={runDistance}
                                         onChangeText={setRunDistance}
                                         keyboardType="decimal-pad"
@@ -1498,16 +1363,96 @@ export default function WorkoutScreen() {
                                 </View>
 
                                 <View style={styles.inputGroup}>
-                                    <Text style={styles.inputLabel}>Time (HH:MM:SS)</Text>
-                                    <TextInput
-                                        style={styles.textInput}
-                                        placeholder="e.g., 00:32:15"
-                                        value={runDuration}
-                                        onChangeText={handleRunTimeChange}
-                                        keyboardType="numeric"
-                                        maxLength={8}
-                                        placeholderTextColor={colors.textSecondary}
-                                    />
+                                    <Text style={styles.inputLabel}>Duration</Text>
+                                    <TouchableOpacity style={styles.textInput} onPress={() => setShowRunDurationPicker(true)}>
+                                        <Text style={styles.dateText}>
+                                            {runDurationHours.toString().padStart(2, '0')}:
+                                            {runDurationMinutes.toString().padStart(2, '0')}:
+                                            {runDurationSeconds.toString().padStart(2, '0')}
+                                        </Text>
+                                    </TouchableOpacity>
+                                    {showRunDurationPicker && Platform.OS === 'ios' && (
+                                        <View>
+                                            <View style={styles.pickerRow}>
+                                                <View style={styles.pickerColumn}>
+                                                    <Text style={styles.pickerLabel}>Hours</Text>
+                                                    <TextInput
+                                                        style={styles.pickerInput}
+                                                        value={runDurationHours.toString()}
+                                                        onChangeText={(text) => setRunDurationHours(parseInt(text) || 0)}
+                                                        keyboardType="number-pad"
+                                                        maxLength={2}
+                                                    />
+                                                </View>
+                                                <View style={styles.pickerColumn}>
+                                                    <Text style={styles.pickerLabel}>Minutes</Text>
+                                                    <TextInput
+                                                        style={styles.pickerInput}
+                                                        value={runDurationMinutes.toString()}
+                                                        onChangeText={(text) => setRunDurationMinutes(Math.min(59, parseInt(text) || 0))}
+                                                        keyboardType="number-pad"
+                                                        maxLength={2}
+                                                    />
+                                                </View>
+                                                <View style={styles.pickerColumn}>
+                                                    <Text style={styles.pickerLabel}>Seconds</Text>
+                                                    <TextInput
+                                                        style={styles.pickerInput}
+                                                        value={runDurationSeconds.toString()}
+                                                        onChangeText={(text) => setRunDurationSeconds(Math.min(59, parseInt(text) || 0))}
+                                                        keyboardType="number-pad"
+                                                        maxLength={2}
+                                                    />
+                                                </View>
+                                            </View>
+                                            <TouchableOpacity style={styles.doneButton} onPress={() => setShowRunDurationPicker(false)}>
+                                                <Text style={styles.doneButtonText}>Done</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                    {showRunDurationPicker && Platform.OS === 'android' && (
+                                        <View style={styles.pickerRow}>
+                                            <View style={styles.pickerColumn}>
+                                                <Text style={styles.pickerLabel}>Hours</Text>
+                                                <TextInput
+                                                    style={styles.pickerInput}
+                                                    value={runDurationHours.toString()}
+                                                    onChangeText={(text) => {
+                                                        setRunDurationHours(parseInt(text) || 0);
+                                                        if (text.length === 2) setShowRunDurationPicker(false);
+                                                    }}
+                                                    keyboardType="number-pad"
+                                                    maxLength={2}
+                                                />
+                                            </View>
+                                            <View style={styles.pickerColumn}>
+                                                <Text style={styles.pickerLabel}>Minutes</Text>
+                                                <TextInput
+                                                    style={styles.pickerInput}
+                                                    value={runDurationMinutes.toString()}
+                                                    onChangeText={(text) => {
+                                                        setRunDurationMinutes(Math.min(59, parseInt(text) || 0));
+                                                        if (text.length === 2) setShowRunDurationPicker(false);
+                                                    }}
+                                                    keyboardType="number-pad"
+                                                    maxLength={2}
+                                                />
+                                            </View>
+                                            <View style={styles.pickerColumn}>
+                                                <Text style={styles.pickerLabel}>Seconds</Text>
+                                                <TextInput
+                                                    style={styles.pickerInput}
+                                                    value={runDurationSeconds.toString()}
+                                                    onChangeText={(text) => {
+                                                        setRunDurationSeconds(Math.min(59, parseInt(text) || 0));
+                                                        if (text.length === 2) setShowRunDurationPicker(false);
+                                                    }}
+                                                    keyboardType="number-pad"
+                                                    maxLength={2}
+                                                />
+                                            </View>
+                                        </View>
+                                    )}
                                 </View>
 
                                 <View style={styles.inputGroup}>
@@ -1538,13 +1483,13 @@ export default function WorkoutScreen() {
             {/* Log Gym Modal */}
             {selectedWorkoutType === 'Gym' && (
                 <Modal statusBarTranslucent={true}
-                    animationType="fade"
-                    transparent={true}
-                    visible={logWorkoutModalVisible}
-                    onRequestClose={() => {
-                        setLogWorkoutModalVisible(false);
-                        setSelectedWorkoutType(null);
-                    }}
+                       animationType="fade"
+                       transparent={true}
+                       visible={logWorkoutModalVisible}
+                       onRequestClose={() => {
+                           setLogWorkoutModalVisible(false);
+                           setSelectedWorkoutType(null);
+                       }}
                 >
                     <View style={styles.centeredModalOverlay}>
                         <View style={styles.centeredFormModal}>
@@ -1561,12 +1506,10 @@ export default function WorkoutScreen() {
                             <ScrollView style={styles.centeredFormScroll}>
                                 <Text style={styles.sectionSubtitle}>Exercises</Text>
 
-                                {/* Exercise cards (dynamic list) */}
                                 {gymExercises.map((exercise, exerciseIndex) => (
                                     <View key={exerciseIndex} style={styles.exerciseCard}>
                                         <View style={styles.exerciseCardHeader}>
                                             <Text style={styles.exerciseNumber}>Exercise {exerciseIndex + 1}</Text>
-                                            {/* Remove exercise button (only if more than 1) */}
                                             {gymExercises.length > 1 && (
                                                 <TouchableOpacity onPress={() => removeGymExercise(exerciseIndex)}>
                                                     <Ionicons name="trash-outline" size={20} color="#E74C3C" />
@@ -1576,14 +1519,13 @@ export default function WorkoutScreen() {
 
                                         <TextInput
                                             style={styles.textInput}
-                                            placeholder="Exercise name (e.g., Bench Press)"
+                                            placeholder="Exercise name (eg. Bench Press)"
                                             value={exercise.name}
                                             onChangeText={(text) => updateGymExerciseName(exerciseIndex, text)}
                                             placeholderTextColor={colors.textSecondary}
                                         />
 
                                         <Text style={styles.setsLabel}>Sets</Text>
-                                        {/* Sets list (dynamic) */}
                                         {exercise.sets.map((set, setIndex) => (
                                             <View key={setIndex} style={styles.setRow}>
                                                 <Text style={styles.setNumber}>Set {setIndex + 1}</Text>
@@ -1610,7 +1552,6 @@ export default function WorkoutScreen() {
                                                             placeholderTextColor={colors.textSecondary}
                                                         />
                                                     </View>
-                                                    {/* Remove set button (only if more than 1 set) */}
                                                     {exercise.sets.length > 1 && (
                                                         <TouchableOpacity
                                                             onPress={() => removeSet(exerciseIndex, setIndex)}
@@ -1623,7 +1564,6 @@ export default function WorkoutScreen() {
                                             </View>
                                         ))}
 
-                                        {/* Add Set button */}
                                         <TouchableOpacity
                                             style={styles.addSetButton}
                                             onPress={() => addSet(exerciseIndex)}
@@ -1634,7 +1574,6 @@ export default function WorkoutScreen() {
                                     </View>
                                 ))}
 
-                                {/* Add Exercise button */}
                                 <TouchableOpacity
                                     style={styles.addExerciseButton}
                                     onPress={addGymExercise}
@@ -1933,7 +1872,6 @@ const styles = StyleSheet.create({
         color: colors.softPink,
         marginBottom: 8,
     },
-
     cancelRugbyButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -2148,6 +2086,10 @@ const styles = StyleSheet.create({
     inputGroup: {
         marginBottom: 16,
     },
+    pickerContainer: {
+        alignSelf: 'flex-start',
+
+    },
     inputLabel: {
         fontSize: 14,
         fontWeight: '600',
@@ -2162,6 +2104,11 @@ const styles = StyleSheet.create({
         padding: 14,
         fontSize: 16,
         color: colors.textPrimary,
+        justifyContent: 'center',
+    },
+    dateText: {
+        color: colors.textPrimary,
+        fontSize: 16,
     },
     textArea: {
         height: 80,
@@ -2178,6 +2125,47 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
         color: colors.background,
+    },
+    doneButton: {
+        backgroundColor: colors.sageGreen,
+        padding: 10,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginTop: 8,
+        marginBottom: 8,
+    },
+    doneButtonText: {
+        color: colors.background,
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    pickerRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        marginTop: 8,
+        marginBottom: 8,
+    },
+    pickerColumn: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    pickerLabel: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: colors.textSecondary,
+        marginBottom: 8,
+    },
+    pickerInput: {
+        backgroundColor: colors.backgroundLight,
+        borderWidth: 1,
+        borderColor: colors.lightGray,
+        borderRadius: 8,
+        padding: 8,
+        fontSize: 16,
+        fontWeight: '600',
+        color: colors.textPrimary,
+        textAlign: 'center',
+        width: 50,
     },
     sectionSubtitle: {
         fontSize: 16,
@@ -2313,7 +2301,6 @@ const styles = StyleSheet.create({
         marginTop: 2,
         marginLeft: 4,
     },
-
     viewAIPlanButton: {
         backgroundColor: colors.backgroundLight,
         flexDirection: 'row',
@@ -2330,7 +2317,6 @@ const styles = StyleSheet.create({
         color: colors.sageGreen,
         marginLeft: 8,
     },
-
     planOverview: {
         backgroundColor: colors.softPink + '20',
         padding: 16,
@@ -2415,12 +2401,6 @@ const styles = StyleSheet.create({
         marginTop: 8,
         fontStyle: 'italic',
     },
-    aiRecommendationBrief: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 12,
-    },
-
     aiRecommendationText: {
         fontSize: 13,
         color: colors.sageGreen,
@@ -2431,7 +2411,6 @@ const styles = StyleSheet.create({
     aiRecommendationSection: {
         marginTop: 5,
         marginBottom: 5,
-
     },
     aiRecommendationHeader: {
         flexDirection: 'row',
@@ -2534,7 +2513,6 @@ const styles = StyleSheet.create({
         fontStyle: 'italic',
         marginTop: 3,
     },
-
     markUnavailableButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -2558,7 +2536,6 @@ const styles = StyleSheet.create({
         paddingHorizontal: 10,
         borderRadius: 8,
         marginBottom: 16,
-
     },
     unavailableLabel: {
         fontSize: 14,
@@ -2567,7 +2544,6 @@ const styles = StyleSheet.create({
         marginLeft: 6,
         marginRight: 8,
     },
-
     loggedWorkoutsSection: {
         marginBottom: 16,
     },

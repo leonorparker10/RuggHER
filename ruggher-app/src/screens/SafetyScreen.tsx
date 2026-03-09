@@ -385,8 +385,14 @@ Please respond ASAP!`;
     // Loading state
     if (loading) {
         return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 40 }]}>
                 <ActivityIndicator size="large" color={colors.sageGreen} />
+                <Text style={{ fontSize: 18, fontWeight: '600', color: colors.textPrimary, marginTop: 20, textAlign: 'center' }}>
+                    Loading safety hub...
+                </Text>
+                <Text style={{ fontSize: 14, color: colors.textSecondary, marginTop: 8, textAlign: 'center' }}>
+                    Preparing emergency contacts
+                </Text>
             </View>
         );
     }

@@ -24,8 +24,10 @@ import {
     TouchableOpacity,
     Alert,
     ActivityIndicator,
+    Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors } from '../theme/colors';
 import { userService } from '../services/api';
 
@@ -44,7 +46,7 @@ export default function EditProfileScreen({ navigation }: any) {
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [email, setEmail] = useState('');
-    const [dateOfBirth, setDateOfBirth] = useState('');
+    const [dobDateObj, setDobDateObj] = useState(new Date(2000, 0, 1)); // Default to Jan 1, 2000
     const [height, setHeight] = useState('');
     const [weight, setWeight] = useState('');
     const [rugbyPosition, setRugbyPosition] = useState('');
@@ -61,7 +63,7 @@ export default function EditProfileScreen({ navigation }: any) {
 
     /**
      * Fetch current profile data from backend and populate form fields.
-     * Converts date format from YYYY-MM-DD (backend) to DD/MM/YYYY (display).
+     * Converts date format from YYYY-MM-DD (backend) to Date object.
      */
     const loadProfile = async () => {
         try {
@@ -75,16 +77,38 @@ export default function EditProfileScreen({ navigation }: any) {
             setWeight(profile.weight ? profile.weight.toString() : '');
             setRugbyPosition(profile.rugby_position || '');
 
-            // Convert date format: YYYY-MM-DD → DD/MM/YYYY
+            // Convert date format: YYYY-MM-DD → Date object
             if (profile.date_of_birth) {
                 const [year, month, day] = profile.date_of_birth.split('-');
-                setDateOfBirth(`${day}/${month}/${year}`);
+                setDobDateObj(new Date(parseInt(year), parseInt(month) - 1, parseInt(day)));
             }
         } catch (error) {
             console.error('Error loading profile:', error);
             Alert.alert('Error', 'Failed to load profile');
         } finally {
             setLoading(false);
+        }
+    };
+
+    /**
+     * Convert Date object to DD/MM/YYYY for API.
+     */
+    const formatDateToDDMMYYYY = (date: Date): string => {
+        const day = date.getDate().toString().padStart(2, '0');
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const year = date.getFullYear();
+        return `${day}/${month}/${year}`;
+    };
+
+    /**
+     * Handle date picker change.
+     */
+    const handleDobChange = (event: any, selectedDate?: Date) => {
+        if (Platform.OS === 'android') {
+            // Android dismisses automatically
+        }
+        if (selectedDate) {
+            setDobDateObj(selectedDate);
         }
     };
 
@@ -109,11 +133,10 @@ export default function EditProfileScreen({ navigation }: any) {
                 email: email,
             };
 
-            // Add optional fields if provided
-            if (dateOfBirth) {
-                updateData.date_of_birth = dateOfBirth;
-            }
+            // Add date of birth
+            updateData.date_of_birth = formatDateToDDMMYYYY(dobDateObj);
 
+            // Add optional fields if provided
             if (height) {
                 updateData.height = parseInt(height);
             }
@@ -201,13 +224,15 @@ export default function EditProfileScreen({ navigation }: any) {
                     {/* Date of Birth (optional) */}
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Date of Birth</Text>
-                        <TextInput
-                            style={styles.input}
-                            value={dateOfBirth}
-                            onChangeText={setDateOfBirth}
-                            placeholder="DD/MM/YYYY"
-                            placeholderTextColor={colors.textSecondary}
-                        />
+                        <View style={styles.pickerContainer}>
+                            <DateTimePicker
+                                value={dobDateObj}
+                                mode="date"
+                                display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                onChange={handleDobChange}
+                                maximumDate={new Date()}
+                            />
+                        </View>
                     </View>
 
                     {/* Height and Weight (optional, side-by-side) */}
@@ -343,6 +368,10 @@ const styles = StyleSheet.create({
         padding: 16,
         fontSize: 16,
         color: colors.textPrimary,
+    },
+    pickerContainer: {
+        alignSelf: 'flex-start',
+        marginLeft: -10,
     },
     row: {
         flexDirection: 'row',

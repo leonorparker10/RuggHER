@@ -35,6 +35,7 @@ def calculate_actual_period_length(logged_days):
             count += 1
 
     return count
+
 def calculate_cycle_phase(logged_days, cycle_settings):
     """
     Calculate current cycle phase from logged period days.
@@ -145,8 +146,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
         if len(current_injuries) > 0:
             reasons.append("new injury")
 
-
-
     # Check 2: Recovered injuries since last plan
     recent_recoveries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
@@ -176,15 +175,25 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     if recent_unavailable > 0:
         reasons.append("schedule changes")
 
-    # Check 5: New rugby events since last plan
-    recent_rugby = db.query(models.Workout).filter(
+    # Check 5: Rugby events - check if upcoming events differ from what plan knows
+    four_weeks_ahead = datetime.now().date() + timedelta(days=28)
+    current_rugby_events = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
         models.Workout.type == 'rugby',
-        models.Workout.created_at >= plan_created
-    ).count()
+        models.Workout.date >= datetime.now().date(),
+        models.Workout.date <= four_weeks_ahead
+    ).all()
 
-    if recent_rugby > 0:
-        reasons.append("new rugby events")
+    try:
+        plan_data = json.loads(current_plan.plan_data)
+        plan_rugby_events = plan_data.get("rugby_events_at_generation", [])
+        current_rugby_dates = [str(event.date) for event in current_rugby_events]
+
+        if set(current_rugby_dates) != set(plan_rugby_events):
+            reasons.append("rugby schedule changed")
+    except:
+        if len(current_rugby_events) > 0:
+            reasons.append("rugby events added")
 
     # Check 6: Cycle phase changed since last plan
     cycle_settings = db.query(models.CycleSettings).filter(
@@ -294,6 +303,7 @@ async def generate_workout_plan(
         }
         for event in rugby_events
     ]
+
     # Extract health data from request
     health_data = None
     if request and isinstance(request, dict):
@@ -313,14 +323,14 @@ async def generate_workout_plan(
         health_data=health_data
     )
 
-    # Store cycle phase at generation for change detection
+    # Store metadata for change detection
     plan["cycle_phase_at_generation"] = cycle_phase
     plan["injuries_at_generation"] = [i["name"] for i in current_injuries]
+    plan["rugby_events_at_generation"] = [str(event.date) for event in rugby_events]
 
     workout_plan = models.WorkoutPlan(
         user_id=current_user["id"],
         plan_data=json.dumps(plan)
-
     )
     db.add(workout_plan)
     db.commit()
@@ -484,7 +494,6 @@ async def regenerate_workout_plan(
         'position': user.rugby_position,
     }
 
-
     # Queue regeneration in background so it doesn't block other requests
     def do_regenerate():
         from app.database import SessionLocal
@@ -518,8 +527,10 @@ async def regenerate_workout_plan(
                     if old_plan:
                         bg_db.delete(old_plan)
 
+                    # Store metadata for change detection
                     plan_data["cycle_phase_at_generation"] = cycle_phase
                     plan_data["injuries_at_generation"] = [i["name"] for i in injuries_data]
+                    plan_data["rugby_events_at_generation"] = [str(event.date) for event in rugby_events]
 
                     new_plan = models.WorkoutPlan(
                         user_id=user_id,
@@ -527,16 +538,16 @@ async def regenerate_workout_plan(
                     )
                     bg_db.add(new_plan)
                     bg_db.commit()
-                    print(f"Background plan regeneration complete for user {user_id}")
+                    print(f"✅ Background plan regeneration complete for user {user_id}: {reason}")
                 else:
-                    print(f"Background plan regeneration attempt {attempt + 1} - empty plan")
+                    print(f"⚠️ Background plan regeneration attempt {attempt + 1} - empty plan")
                 break
             except Exception as e:
-                print(f"Background plan regeneration attempt {attempt + 1} failed: {e}")
+                print(f"❌ Background plan regeneration attempt {attempt + 1} failed: {e}")
                 if attempt < max_retries - 1:
                     time.sleep(2)
                     continue
-                print(f"Background plan regeneration gave up after {max_retries} attempts")
+                print(f"❌ Background plan regeneration gave up after {max_retries} attempts")
         bg_db.close()
 
     background_tasks.add_task(do_regenerate)
@@ -546,6 +557,7 @@ async def regenerate_workout_plan(
         "reason": reason,
         "message": f"Plan regeneration started for: {reason}"
     }
+
 
 @router.post("/mark-unavailable")
 async def mark_day_unavailable(
