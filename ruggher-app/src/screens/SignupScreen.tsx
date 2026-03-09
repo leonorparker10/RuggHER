@@ -179,9 +179,12 @@ export default function SignupScreen({ navigation }: any) {
 
                 <TextInput style={styles.input} placeholderTextColor={colors.textSecondary} placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
 
-                <TouchableOpacity style={styles.input} onPress={() => setShowDobPicker(true)}>
-                    <Text style={styles.dateText}>{formatDate(dobDate)}</Text>
-                </TouchableOpacity>
+                <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Date of Birth *</Text>
+                    <TouchableOpacity style={styles.input} onPress={() => setShowDobPicker(true)}>
+                        <Text style={styles.dateText}>{formatDate(dobDate)}</Text>
+                    </TouchableOpacity>
+                </View>
                 {showDobPicker && (
                     <View>
                         <DateTimePicker
@@ -224,9 +227,12 @@ export default function SignupScreen({ navigation }: any) {
                 <Text style={styles.sectionTitle}>📅 Cycle Information</Text>
                 <Text style={styles.sectionSubtitle}>This helps us personalise your workout plan</Text>
 
-                <TouchableOpacity style={styles.input} onPress={() => setShowPeriodPicker(true)}>
-                    <Text style={styles.dateText}>{formatDate(periodDate)}</Text>
-                </TouchableOpacity>
+                <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Last Period Start Date *</Text>
+                    <TouchableOpacity style={styles.input} onPress={() => setShowPeriodPicker(true)}>
+                        <Text style={styles.dateText}>{formatDate(periodDate)}</Text>
+                    </TouchableOpacity>
+                </View>
                 {showPeriodPicker && (
                     <View>
                         <DateTimePicker
@@ -306,4 +312,6 @@ const styles = StyleSheet.create({
     loginLink: { color: colors.sageGreen, fontWeight: '600' },
     sectionTitle: { fontSize: 20, fontWeight: '600', color: colors.oliveGreen, marginTop: 24, marginBottom: 4 },
     sectionSubtitle: { fontSize: 14, color: colors.textSecondary, marginBottom: 16 },
+    inputLabel: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, marginBottom: 8 },
+    inputGroup: { marginBottom: 0 },
 });

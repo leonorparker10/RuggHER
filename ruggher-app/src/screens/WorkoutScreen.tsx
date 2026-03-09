@@ -126,8 +126,6 @@ export default function WorkoutScreen() {
     const [showRugbyWarmupPicker, setShowRugbyWarmupPicker] = useState(false);
     const [rugbyKickoffTimeObj, setRugbyKickoffTimeObj] = useState(new Date());
     const [showRugbyKickoffPicker, setShowRugbyKickoffPicker] = useState(false);
-    const [rugbyLocation, setRugbyLocation] = useState('');
-    const [rugbyOpponent, setRugbyOpponent] = useState('');
     const [rugbyDuration, setRugbyDuration] = useState('');
 
     // Run logging form states
@@ -409,8 +407,8 @@ export default function WorkoutScreen() {
                 rugbyDate,
                 rugbyEventType,
                 rugbyEventType === 'Training' ? formatTimeToHHMM(rugbyTimeObj) : undefined,
-                rugbyLocation,
-                rugbyEventType === 'Match' ? rugbyOpponent : undefined,
+                undefined, // location
+                undefined, // opponent
                 rugbyDuration ? parseInt(rugbyDuration) : undefined,
                 rugbyEventType === 'Match' ? formatTimeToHHMM(rugbyWarmupTimeObj) : undefined,
                 rugbyEventType === 'Match' ? formatTimeToHHMM(rugbyKickoffTimeObj) : undefined
@@ -421,8 +419,6 @@ export default function WorkoutScreen() {
             cachedAiPlan.current = null;
             setRegenerating(true);
             setRugbyModalVisible(false);
-            setRugbyLocation('');
-            setRugbyOpponent('');
             setRugbyDuration('');
             const currentPlanId = cachedAiPlan.current?.plan_id;
             cachedAiPlan.current = null;
@@ -1290,30 +1286,6 @@ export default function WorkoutScreen() {
                                     </>
                                 )}
 
-                                <View style={styles.inputGroup}>
-                                    <Text style={styles.inputLabel}>Location</Text>
-                                    <TextInput
-                                        style={styles.textInput}
-                                        placeholder="eg. Training Ground"
-                                        value={rugbyLocation}
-                                        onChangeText={setRugbyLocation}
-                                        placeholderTextColor={colors.textSecondary}
-                                    />
-                                </View>
-
-                                {rugbyEventType === 'Match' && (
-                                    <View style={styles.inputGroup}>
-                                        <Text style={styles.inputLabel}>Opponent</Text>
-                                        <TextInput
-                                            style={styles.textInput}
-                                            placeholder="eg. City RFC"
-                                            value={rugbyOpponent}
-                                            onChangeText={setRugbyOpponent}
-                                            placeholderTextColor={colors.textSecondary}
-                                        />
-                                    </View>
-                                )}
-
                                 <TouchableOpacity
                                     style={styles.submitButton}
                                     onPress={handleAddRugbyEvent}
@@ -2088,7 +2060,6 @@ const styles = StyleSheet.create({
     },
     pickerContainer: {
         alignSelf: 'flex-start',
-
     },
     inputLabel: {
         fontSize: 14,

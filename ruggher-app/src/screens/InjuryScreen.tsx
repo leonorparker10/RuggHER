@@ -1037,13 +1037,15 @@ export default function InjuryScreen() {
 
                             <View style={styles.inputGroup}>
                                 <Text style={styles.inputLabel}>Date Occurred *</Text>
-                                <DateTimePicker
-                                    value={dateOccurredObj}
-                                    mode="date"
-                                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
-                                    onChange={handleDateOccurredChange}
-                                    maximumDate={new Date()}
-                                />
+                                <View style={styles.datePickerLeft}>
+                                    <DateTimePicker
+                                        value={dateOccurredObj}
+                                        mode="date"
+                                        display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                                        onChange={handleDateOccurredChange}
+                                        maximumDate={new Date()}
+                                    />
+                                </View>
                             </View>
 
                             <View style={styles.inputGroup}>
@@ -1620,4 +1622,5 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: colors.background,
     },
+    datePickerLeft: { alignSelf: 'flex-start' }
 });

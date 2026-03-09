@@ -125,24 +125,44 @@ UNAVAILABLE: {', '.join(unavailable_dates) or 'None'}
 RUGBY SCHEDULE: {', '.join(rugby_schedule) if rugby_schedule else 'No scheduled matches or training'}
 RECENT WORKOUT PATTERN: {skip_pattern}
 
-FORMATTING RULES FOR WORKOUT DESCRIPTIONS:
+FORMATTING RULES FOR WORKOUT DETAILS:
 - Format each exercise on a new line
-- Use Exercise Name: details format (no markdown asterisks)
-- Example: Squats 3x8 at 70 percent 1RM, Romanian Deadlifts 3x10, Step-ups 3x12 each leg
-- NO paragraphs - only line breaks between exercises
+- Use Exercise Name: sets x reps format
+- Example: Squats: 3x8 at 70 percent 1RM
+- NO markdown asterisks or special characters
 - Exercise name before colon, sets/reps/details after colon
 
-Generate as valid JSON only.
+CRITICAL: Return ONLY this exact JSON structure with NO markdown formatting:
 
-Rules:
+{{
+  "weeks": [
+    {{
+      "week_number": 1,
+      "days": [
+        {{
+          "day_number": 1,
+          "workout_type": "gym",
+          "title": "Lower Body Strength",
+          "description": "Build leg power for scrummaging",
+          "intensity": "moderate",
+          "details": "Back Squats: 4x6 at 70 percent 1RM\\nRomanian Deadlifts: 3x8\\nLunges: 3x10 each leg"
+        }}
+      ]
+    }}
+  ],
+  "overall_focus": "Cycle-aware rugby training"
+}}
+
+RULES:
 - Low intensity = yoga, walking only
 - High intensity = heavy lifting, sprints
 - Moderate = tempo runs, 70-75 percent weights
 - Only create rest days when there is an actual scheduled match or rugby training event in the RUGBY SCHEDULE above
 - If user has skipped multiple workouts, make the plan slightly easier
-- Format all workout details with exercise names before colon, sets/reps after
-- One exercise per line with line breaks
-- Use British English"""
+- workout_type must be one of: gym, run, skills, active_recovery, rest, rugby
+- Generate exactly 7 days per week for 4 weeks (28 days total)
+- Use British English
+- Return ONLY the JSON structure above with NO markdown code blocks"""
 
     try:
         message = client.messages.create(
@@ -173,4 +193,4 @@ def generate_cycle_tips(phase: str):
 
 
 def generate_skip_message(workout_type: str, cycle_phase: str, reason: str = "skipped"):
-    return "No worries! Rest is part of training."# Fixed version
+    return "No worries! Rest is part of training."
