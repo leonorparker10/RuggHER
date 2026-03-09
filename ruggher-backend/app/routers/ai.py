@@ -40,9 +40,6 @@ def calculate_cycle_phase(logged_days, cycle_settings):
     """
     Calculate current cycle phase from logged period days.
     Matches frontend cycleHelpers.ts logic exactly.
-
-    Scientific basis: Ovulation occurs ~14 days before next period (luteal phase constant).
-    Uses actual logged period length rather than settings for accuracy.
     """
     if not logged_days or not cycle_settings:
         return None
@@ -53,7 +50,6 @@ def calculate_cycle_phase(logged_days, cycle_settings):
 
     today = datetime.now().date()
 
-    # Find start of most recent period (gap > 2 days = new period)
     period_start = sorted_days[0]
     for i in range(len(sorted_days) - 1):
         days_between = (sorted_days[i] - sorted_days[i + 1]).days
@@ -62,7 +58,6 @@ def calculate_cycle_phase(logged_days, cycle_settings):
             break
         period_start = sorted_days[i + 1]
 
-    # Calculate actual period length from logged days
     actual_period_length = 1
     for i in range(len(sorted_days) - 1):
         days_between = (sorted_days[i] - sorted_days[i + 1]).days
@@ -71,12 +66,10 @@ def calculate_cycle_phase(logged_days, cycle_settings):
         if days_between == 1:
             actual_period_length += 1
 
-    # Calculate current day in cycle
     days_since_start = (today - period_start).days
     cycle_length = cycle_settings.cycle_length
     cycle_day = (days_since_start % cycle_length) + 1
 
-    # Determine phase using scientific formula
     ovulation_day = cycle_length - 14
     ovulation_start = ovulation_day - 1
     ovulation_end = ovulation_day + 1
@@ -113,13 +106,9 @@ def calculate_injury_risk(injuries, cycle_phase):
 
 
 def should_regenerate_plan(user_id: int, db: Session) -> tuple:
-    """
-    Check if AI plan should be regenerated based on changes since last plan.
-    Returns (should_regenerate, reason)
-    """
+    """Check if AI plan should be regenerated based on changes since last plan."""
     reasons = []
 
-    # Get the last plan creation time as baseline
     current_plan = db.query(models.WorkoutPlan).filter(
         models.WorkoutPlan.user_id == user_id
     ).order_by(models.WorkoutPlan.created_at.desc()).first()
@@ -129,13 +118,11 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
 
     plan_created = current_plan.created_at
 
-    # Check 1: Any current injuries not reflected in plan
     current_injuries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
         models.Injury.status == 'current'
     ).all()
 
-    # Check if plan knows about these injuries
     try:
         plan_data = json.loads(current_plan.plan_data)
         plan_injuries = plan_data.get("injuries_at_generation", [])
@@ -146,7 +133,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
         if len(current_injuries) > 0:
             reasons.append("new injury")
 
-    # Check 2: Recovered injuries since last plan
     recent_recoveries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
         models.Injury.status == 'recovered',
@@ -156,7 +142,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     if recent_recoveries > 0:
         reasons.append("injury recovery")
 
-    # Check 3: Skipped workouts since last plan (2+)
     recent_skips = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
         models.Workout.date >= plan_created.date(),
@@ -166,7 +151,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     if recent_skips >= 2:
         reasons.append(f"{recent_skips} skipped workouts")
 
-    # Check 4: New unavailable days since last plan
     recent_unavailable = db.query(models.UnavailableDay).filter(
         models.UnavailableDay.user_id == user_id,
         models.UnavailableDay.created_at >= plan_created
@@ -175,7 +159,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     if recent_unavailable > 0:
         reasons.append("schedule changes")
 
-    # Check 5: Rugby events - check if upcoming events differ from what plan knows
     four_weeks_ahead = datetime.now().date() + timedelta(days=28)
     current_rugby_events = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
@@ -195,7 +178,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
         if len(current_rugby_events) > 0:
             reasons.append("rugby events added")
 
-    # Check 6: Cycle phase changed since last plan
     cycle_settings = db.query(models.CycleSettings).filter(
         models.CycleSettings.user_id == user_id
     ).first()
@@ -215,7 +197,6 @@ def should_regenerate_plan(user_id: int, db: Session) -> tuple:
     except:
         pass
 
-    # Check 7: Plan older than 7 days
     plan_age = datetime.utcnow() - current_plan.created_at
     if plan_age.days >= 7:
         reasons.append("weekly plan refresh")
@@ -285,7 +266,6 @@ async def generate_workout_plan(
     ).all()
     unavailable_dates = [ud.date for ud in unavailable_days]
 
-    # Get upcoming rugby events (next 28 days)
     four_weeks_ahead = datetime.now().date() + timedelta(days=28)
     rugby_events = db.query(models.Workout).filter(
         models.Workout.user_id == current_user["id"],
@@ -304,7 +284,6 @@ async def generate_workout_plan(
         for event in rugby_events
     ]
 
-    # Extract health data from request
     health_data = None
     if request and isinstance(request, dict):
         health_data = request.get('health_data')
@@ -323,7 +302,6 @@ async def generate_workout_plan(
         health_data=health_data
     )
 
-    # Store metadata for change detection
     plan["cycle_phase_at_generation"] = cycle_phase
     plan["injuries_at_generation"] = [i["name"] for i in current_injuries]
     plan["rugby_events_at_generation"] = [str(event.date) for event in rugby_events]
@@ -345,13 +323,11 @@ async def generate_workout_plan(
 
 @router.get("/current-plan")
 async def get_current_plan(
+        background_tasks: BackgroundTasks,
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """
-    Get user's current workout plan.
-    Automatically checks if regeneration is needed and triggers it.
-    """
+    """Get user's current workout plan. Auto-generates if no plan exists."""
     user_id = current_user["id"]
 
     plan = db.query(models.WorkoutPlan).filter(
@@ -359,9 +335,127 @@ async def get_current_plan(
     ).order_by(models.WorkoutPlan.created_at.desc()).first()
 
     if not plan:
-        raise HTTPException(status_code=404, detail="No workout plan found")
+        def generate_initial_plan():
+            from app.database import SessionLocal
+            bg_db = SessionLocal()
+            try:
+                user = bg_db.query(models.User).filter(models.User.id == user_id).first()
+                if not user:
+                    print(f"User {user_id} not found")
+                    return
 
-    # Check if plan needs updating
+                cycle_settings = bg_db.query(models.CycleSettings).filter(
+                    models.CycleSettings.user_id == user_id
+                ).first()
+
+                logged_days = bg_db.query(models.LoggedPeriodDay).filter(
+                    models.LoggedPeriodDay.user_id == user_id
+                ).all()
+
+                cycle_phase_data = calculate_cycle_phase(logged_days, cycle_settings) if cycle_settings else None
+                cycle_phase = cycle_phase_data["phase"] if cycle_phase_data else None
+                current_cycle_day = cycle_phase_data["dayInCycle"] if cycle_phase_data else 1
+                actual_period_length = calculate_actual_period_length(logged_days) if logged_days else (cycle_settings.period_length if cycle_settings else 5)
+
+                injuries = bg_db.query(models.Injury).filter(
+                    models.Injury.user_id == user_id
+                ).all()
+                current_injuries = [{"name": i.name, "body_part": i.body_part} for i in injuries if i.status == "current"]
+
+                injury_risk = calculate_injury_risk(injuries, cycle_phase)
+
+                seven_days_ago = datetime.now() - timedelta(days=7)
+                recent_workouts_raw = bg_db.query(models.Workout).filter(
+                    models.Workout.user_id == user_id,
+                    models.Workout.date >= seven_days_ago.date()
+                ).all()
+
+                recent_workouts = [
+                    {
+                        'type': w.type,
+                        'date': str(w.date),
+                        'completed': w.completed,
+                        'skipped': w.is_skipped
+                    }
+                    for w in recent_workouts_raw
+                ]
+
+                unavailable_days = bg_db.query(models.UnavailableDay).filter(
+                    models.UnavailableDay.user_id == user_id,
+                    models.UnavailableDay.date >= datetime.now().date()
+                ).all()
+                unavailable_dates = [ud.date for ud in unavailable_days]
+
+                four_weeks_ahead = datetime.now().date() + timedelta(days=28)
+                rugby_events = bg_db.query(models.Workout).filter(
+                    models.Workout.user_id == user_id,
+                    models.Workout.type == 'rugby',
+                    models.Workout.date >= datetime.now().date(),
+                    models.Workout.date <= four_weeks_ahead
+                ).all()
+
+                rugby_schedule = [
+                    {
+                        'date': str(event.date),
+                        'rugby_type': event.rugby_type or 'Training',
+                        'time': event.time,
+                        'location': event.location
+                    }
+                    for event in rugby_events
+                ]
+
+                user_profile = {
+                    "first_name": user.first_name,
+                    "date_of_birth": user.date_of_birth.isoformat() if user.date_of_birth else None,
+                    "height": user.height,
+                    "weight": user.weight,
+                    "rugby_position": user.rugby_position
+                }
+
+                print(f"Generating initial plan for user {user_id}...")
+                plan_data = generate_4week_workout_plan(
+                    user_profile=user_profile,
+                    cycle_phase=cycle_phase,
+                    current_cycle_day=current_cycle_day,
+                    cycle_length=cycle_settings.cycle_length if cycle_settings else 28,
+                    period_length=actual_period_length,
+                    injury_risk=injury_risk["overallRisk"],
+                    recent_workouts=recent_workouts,
+                    current_injuries=current_injuries,
+                    unavailable_days=unavailable_dates,
+                    rugby_events=rugby_schedule,
+                    health_data=None
+                )
+
+                if plan_data.get("weeks") and any(week.get("days") for week in plan_data["weeks"]):
+                    plan_data["cycle_phase_at_generation"] = cycle_phase
+                    plan_data["injuries_at_generation"] = [i["name"] for i in current_injuries]
+                    plan_data["rugby_events_at_generation"] = [str(event.date) for event in rugby_events]
+
+                    new_plan = models.WorkoutPlan(
+                        user_id=user_id,
+                        plan_data=json.dumps(plan_data)
+                    )
+                    bg_db.add(new_plan)
+                    bg_db.commit()
+                    print(f"Initial plan generated for user {user_id}")
+                else:
+                    print(f"Generated plan was empty for user {user_id}")
+            except Exception as e:
+                print(f"Error generating initial plan for user {user_id}: {e}")
+            finally:
+                bg_db.close()
+
+        background_tasks.add_task(generate_initial_plan)
+
+        return {
+            "plan_id": None,
+            "created_at": None,
+            "plan": {"weeks": [], "overall_focus": "Generating your personalised plan..."},
+            "needs_regeneration": False,
+            "generating": True
+        }
+
     should_regen, reason = should_regenerate_plan(user_id, db)
 
     response = {
@@ -384,13 +478,9 @@ async def regenerate_workout_plan(
         current_user: dict = Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """
-    Regenerate AI workout plan with updated context.
-    Called automatically when significant changes occur.
-    """
+    """Regenerate AI workout plan with updated context."""
     user_id = current_user["id"]
 
-    # Check if regeneration is needed
     should_regen, reason = should_regenerate_plan(user_id, db)
 
     if not should_regen:
@@ -399,18 +489,15 @@ async def regenerate_workout_plan(
             "message": "No regeneration needed"
         }
 
-    # Get user profile
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Calculate age
     today = date.today()
     age = today.year - user.date_of_birth.year - (
             (today.month, today.day) < (user.date_of_birth.month, user.date_of_birth.day)
     )
 
-    # Get cycle phase
     cycle_settings = db.query(models.CycleSettings).filter(
         models.CycleSettings.user_id == user_id
     ).first()
@@ -424,7 +511,6 @@ async def regenerate_workout_plan(
     current_cycle_day = cycle_phase_data["dayInCycle"] if cycle_phase_data else 1
     actual_period_length = calculate_actual_period_length(logged_days) if logged_days else (cycle_settings.period_length if cycle_settings else 5)
 
-    # Get recent workouts (last 14 days)
     two_weeks_ago = datetime.utcnow() - timedelta(days=14)
     recent_workouts = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
@@ -441,7 +527,6 @@ async def regenerate_workout_plan(
         for w in recent_workouts
     ]
 
-    # Get current injuries
     current_injuries = db.query(models.Injury).filter(
         models.Injury.user_id == user_id,
         models.Injury.status == 'current'
@@ -456,10 +541,8 @@ async def regenerate_workout_plan(
         for inj in current_injuries
     ]
 
-    # Calculate injury risk
     injury_risk = calculate_injury_risk(current_injuries, cycle_phase)
 
-    # Get unavailable days (future only)
     unavailable_days = db.query(models.UnavailableDay).filter(
         models.UnavailableDay.user_id == user_id,
         models.UnavailableDay.date >= today
@@ -467,7 +550,6 @@ async def regenerate_workout_plan(
 
     unavailable_dates = [str(day.date) for day in unavailable_days]
 
-    # Get upcoming rugby events (next 28 days)
     four_weeks_ahead = today + timedelta(days=28)
     rugby_events = db.query(models.Workout).filter(
         models.Workout.user_id == user_id,
@@ -486,7 +568,6 @@ async def regenerate_workout_plan(
         for event in rugby_events
     ]
 
-    # Build user profile
     user_profile = {
         'age': age,
         'height': user.height,
@@ -494,7 +575,6 @@ async def regenerate_workout_plan(
         'position': user.rugby_position,
     }
 
-    # Queue regeneration in background so it doesn't block other requests
     def do_regenerate():
         from app.database import SessionLocal
         import time
@@ -527,7 +607,6 @@ async def regenerate_workout_plan(
                     if old_plan:
                         bg_db.delete(old_plan)
 
-                    # Store metadata for change detection
                     plan_data["cycle_phase_at_generation"] = cycle_phase
                     plan_data["injuries_at_generation"] = [i["name"] for i in injuries_data]
                     plan_data["rugby_events_at_generation"] = [str(event.date) for event in rugby_events]
@@ -538,16 +617,16 @@ async def regenerate_workout_plan(
                     )
                     bg_db.add(new_plan)
                     bg_db.commit()
-                    print(f"✅ Background plan regeneration complete for user {user_id}: {reason}")
+                    print(f"Plan regeneration complete for user {user_id}: {reason}")
                 else:
-                    print(f"⚠️ Background plan regeneration attempt {attempt + 1} - empty plan")
+                    print(f"Plan regeneration attempt {attempt + 1} - empty plan")
                 break
             except Exception as e:
-                print(f"❌ Background plan regeneration attempt {attempt + 1} failed: {e}")
+                print(f"Plan regeneration attempt {attempt + 1} failed: {e}")
                 if attempt < max_retries - 1:
                     time.sleep(2)
                     continue
-                print(f"❌ Background plan regeneration gave up after {max_retries} attempts")
+                print(f"Plan regeneration gave up after {max_retries} attempts")
         bg_db.close()
 
     background_tasks.add_task(do_regenerate)

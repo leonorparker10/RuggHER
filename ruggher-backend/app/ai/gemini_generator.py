@@ -108,7 +108,7 @@ def generate_4week_workout_plan(
     phase_schedule = generate_28day_phase_schedule(current_cycle_day, cycle_length, period_length)
 
     phase_schedule_text = "\n".join([
-        f"Day {day['day_number']} ({day['calendar_date']}): Cycle Day {day['cycle_day']} = {day['phase']} → intensity: {day['intensity']}"
+        f"Day {day['day_number']} ({day['calendar_date']}): Cycle Day {day['cycle_day']} = {day['phase']} - intensity: {day['intensity']}"
         for day in phase_schedule
     ])
 
@@ -128,28 +128,20 @@ RECENT WORKOUT PATTERN: {skip_pattern}
 FORMATTING RULES FOR WORKOUT DESCRIPTIONS:
 - Format each exercise on a new line
 - Use Exercise Name: details format (no markdown asterisks)
-- Example: "Squats: 3×8 at 70% 1RM\\nRomanian Deadlifts: 3×10\\nStep-ups: 3×12 each leg"
+- Example: Squats 3x8 at 70 percent 1RM, Romanian Deadlifts 3x10, Step-ups 3x12 each leg
 - NO paragraphs - only line breaks between exercises
 - Exercise name before colon, sets/reps/details after colon
 
-Generate as valid JSON only:
-{{
-  "weeks": [
-    {{"week_number": 1, "days": [
-      {{"day_number": 1, "workout_type": "run/gym/skills/active_recovery/rest", "title": "...", "description": "...", "intensity": "...", "details": "..."}}
-    ]}}
-  ],
-  "overall_focus": "..."
-}}
+Generate as valid JSON only.
 
 Rules:
 - Low intensity = yoga, walking only
 - High intensity = heavy lifting, sprints
-- Moderate = tempo runs, 70-75% weights
-- Only create rest days when there is an actual scheduled match or rugby training event in the RUGBY SCHEDULE above - do not create hypothetical pre-match rest days
+- Moderate = tempo runs, 70-75 percent weights
+- Only create rest days when there is an actual scheduled match or rugby training event in the RUGBY SCHEDULE above
 - If user has skipped multiple workouts, make the plan slightly easier
 - Format all workout details with exercise names before colon, sets/reps after
-- One exercise per line with \\n line breaks
+- One exercise per line with line breaks
 - Use British English"""
 
     try:
@@ -163,7 +155,7 @@ Rules:
         result = json.loads(response_text)
         return result
     except Exception as e:
-        print(f"Error with Claude: {e}")
+        print(f"Error generating plan: {e}")
         return {"weeks": [{"week_number": i+1, "days": []} for i in range(4)], "overall_focus": "Balanced training"}
 
 
@@ -172,13 +164,13 @@ def adapt_workout_plan(existing_plan, user_profile, new_cycle_phase, current_cyc
 
 
 def generate_cycle_tips(phase: str):
-    prompt = f"Provide brief {phase} phase tips for rugby players as JSON: {{\"what's_happening\": \"...\", \"training_advice\": \"...\", \"recovery_tips\": \"...\"}}"
+    prompt = f"Provide brief {phase} phase tips for rugby players as JSON with keys: whats_happening, training_advice, recovery_tips"
     try:
         message = client.messages.create(model="claude-sonnet-4-20250514", max_tokens=512, messages=[{"role": "user", "content": prompt}])
         return json.loads(message.content[0].text.strip().replace('```json', '').replace('```', ''))
     except:
-        return {"what's_happening": f"{phase} phase", "training_advice": "Train smart", "recovery_tips": "Rest well"}
+        return {"whats_happening": f"{phase} phase", "training_advice": "Train smart", "recovery_tips": "Rest well"}
 
 
 def generate_skip_message(workout_type: str, cycle_phase: str, reason: str = "skipped"):
-    return "No worries! Rest is part of training."
+    return "No worries! Rest is part of training."# Fixed version
