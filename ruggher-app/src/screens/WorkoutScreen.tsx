@@ -216,17 +216,19 @@ export default function WorkoutScreen() {
             loadWeekData();
         }, [weekOffset])
     );
-    // Poll for plan updates every 5 seconds
-    React.useEffect(() => {
-        pollingInterval.current = setInterval(checkForPlanUpdates, 5000);
 
-        return () => {
-            if (pollingInterval.current) {
-                clearInterval(pollingInterval.current);
-                pollingInterval.current = null;
-            }
-        };
-    }, []);
+    useFocusEffect(
+        React.useCallback(() => {
+            pollingInterval.current = setInterval(checkForPlanUpdates, 5000);
+
+            return () => {
+                if (pollingInterval.current) {
+                    clearInterval(pollingInterval.current);
+                    pollingInterval.current = null;
+                }
+            };
+        }, [])
+    );
 
     const checkForPlanUpdates = async () => {
         try {
