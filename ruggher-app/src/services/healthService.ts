@@ -23,7 +23,11 @@ const iosPermissions = {
 // Android - Health Connect
 let HealthConnect: any = null;
 if (Platform.OS === 'android') {
-  HealthConnect = require('react-native-health-connect');
+  try {
+    HealthConnect = require('react-native-health-connect');
+  } catch (e) {
+    console.warn('Health Connect unavailable:', e);
+  }
 }
 
 // Public API - same interface for both platforms

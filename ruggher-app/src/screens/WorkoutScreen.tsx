@@ -219,7 +219,10 @@ export default function WorkoutScreen() {
 
     useFocusEffect(
         React.useCallback(() => {
-            pollingInterval.current = setInterval(checkForPlanUpdates, 5000);
+            // Only enable polling on iOS
+            if (Platform.OS === 'ios') {
+                pollingInterval.current = setInterval(checkForPlanUpdates, 5000);
+            }
 
             return () => {
                 if (pollingInterval.current) {
