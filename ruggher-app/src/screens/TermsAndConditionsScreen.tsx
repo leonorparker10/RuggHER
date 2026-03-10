@@ -79,7 +79,7 @@ export default function TermsAndConditionsScreen({ navigation }: any) {
 
                 <Text style={styles.sectionTitle}>6. AI-Generated Content</Text>
                 <Text style={styles.paragraph}>
-                    RuggHER uses artificial intelligence (Google Gemini) to generate personalised workout recommendations.
+                    RuggHER uses artificial intelligence (Anthropic Claude) to generate personalised workout recommendations.
                     AI-generated content:
                     {'\n\n'}
                     • Is provided for informational purposes only{'\n'}
@@ -155,12 +155,12 @@ export default function TermsAndConditionsScreen({ navigation }: any) {
                 <Text style={styles.paragraph}>
                     RuggHER uses the following third-party services:
                     {'\n\n'}
-                    • <Text style={styles.bold}>Google Gemini AI:</Text> Workout plan generation (data sent to Google){'\n'}
+                    • <Text style={styles.bold}>Anthropic Claude AI:</Text> Workout plan generation (data sent to Anthropic){'\n'}
                     • <Text style={styles.bold}>Gmail SMTP:</Text> Email verification (Google processes email addresses){'\n'}
                     • <Text style={styles.bold}>Expo/React Native:</Text> App framework (anonymous usage analytics){'\n'}
                     • <Text style={styles.bold}>Device SMS:</Text> Emergency contact messaging (processed locally on device)
                     {'\n\n'}
-                    By using this app, you consent to data being processed by these services. No data is transferred outside the UK/EEA except for Google Gemini AI processing.
+                    By using this app, you consent to data being processed by these services. No data is transferred outside the UK/EEA except for Anthropic Claude AI processing.
                 </Text>
 
                 <Text style={styles.sectionTitle}>8.5 Your Right to Complain</Text>
@@ -206,7 +206,7 @@ export default function TermsAndConditionsScreen({ navigation }: any) {
                     {'\n\n'}
                     This app uses:
                     {'\n\n'}
-                    • Google Gemini AI for workout generation{'\n'}
+                    • Anthropic Claude AI for workout generation{'\n'}
                     • Expo framework for mobile development{'\n'}
                     • Various open-source libraries (see app documentation)
                 </Text>

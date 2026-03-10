@@ -56,6 +56,9 @@ export default function SignupScreen({ navigation }: any) {
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const [loading, setLoading] = useState(false);
 
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
     const formatDate = (date: Date): string => {
         const day = date.getDate().toString().padStart(2, '0');
         const month = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -173,11 +176,35 @@ export default function SignupScreen({ navigation }: any) {
                 <TextInput style={styles.input} placeholderTextColor={colors.textSecondary} placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
 
                 <View>
-                    <TextInput style={styles.input} placeholderTextColor={colors.textSecondary} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
+                    <View style={styles.passwordContainer}>
+                        <TextInput
+                            style={styles.passwordInput}
+                            placeholderTextColor={colors.textSecondary}
+                            placeholder="Password"
+                            value={password}
+                            onChangeText={setPassword}
+                            secureTextEntry={!showPassword}
+                        />
+                        <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+                            <Ionicons name={showPassword ? "eye-off" : "eye"} size={24} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                    </View>
                     <Text style={styles.passwordHint}>Must be at least 8 characters, 1 uppercase letter, 1 number, 1 special character</Text>
                 </View>
 
-                <TextInput style={styles.input} placeholderTextColor={colors.textSecondary} placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
+                <View style={styles.passwordContainer}>
+                    <TextInput
+                        style={styles.passwordInput}
+                        placeholderTextColor={colors.textSecondary}
+                        placeholder="Confirm Password"
+                        value={confirmPassword}
+                        onChangeText={setConfirmPassword}
+                        secureTextEntry={!showConfirmPassword}
+                    />
+                    <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
+                        <Ionicons name={showConfirmPassword ? "eye-off" : "eye"} size={24} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                </View>
 
                 <View style={styles.inputGroup}>
                     <Text style={styles.inputLabel}>Date of Birth *</Text>
@@ -314,4 +341,23 @@ const styles = StyleSheet.create({
     sectionSubtitle: { fontSize: 14, color: colors.textSecondary, marginBottom: 16 },
     inputLabel: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, marginBottom: 8 },
     inputGroup: { marginBottom: 0 },
+    passwordContainer: {
+        position: 'relative',
+        marginBottom: 16
+    },
+    passwordInput: {
+        borderWidth: 1,
+        borderColor: colors.lightGray,
+        borderRadius: 8,
+        padding: 16,
+        fontSize: 16,
+        backgroundColor: colors.background,
+        color: colors.textPrimary,
+        paddingRight: 50
+    },
+    eyeIcon: {
+        position: 'absolute',
+        right: 16,
+        top: 16
+    },
 });

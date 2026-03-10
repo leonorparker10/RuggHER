@@ -301,7 +301,7 @@ export default function CycleScreen({ navigation }: Props) {
         }
 
         // Calculate next period start date
-        const nextPeriodStart = new Date(lastPeriodEnd);
+        const nextPeriodStart = new Date(lastPeriodStart);
         nextPeriodStart.setDate(nextPeriodStart.getDate() + cycleLength);
 
         for (let day = 1; day <= daysInMonth; day++) {

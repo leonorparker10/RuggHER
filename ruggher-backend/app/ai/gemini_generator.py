@@ -125,6 +125,14 @@ UNAVAILABLE: {', '.join(unavailable_dates) or 'None'}
 RUGBY SCHEDULE: {', '.join(rugby_schedule) if rugby_schedule else 'No scheduled matches or training'}
 RECENT WORKOUT PATTERN: {skip_pattern}
 
+RUGBY EVENT PLANNING RULES (CRITICAL - MUST FOLLOW):
+- Match days: Complete rest (workout_type: rest, title: "Match Day Rest") - NO supplementary training
+- Day before Match: Light activation only (15-20 mins, mobility/activation drills, title: "Pre-Match Activation")
+- Day after Match: Recovery focus (active recovery, light yoga, stretching, title: "Post-Match Recovery")
+- 2 days before Match: Moderate tapering (reduce volume by 30-40 percent, title includes "Match Prep")
+- Training days: Lighter supplementary work (30-40 mins gym/conditioning, can be combined with normal training)
+- Day after Training: Normal gym/conditioning resumes as per cycle phase
+
 FORMATTING RULES FOR WORKOUT DETAILS:
 - Format each exercise on a new line
 - Use Exercise Name: sets x reps format
@@ -157,7 +165,6 @@ RULES:
 - Low intensity = yoga, walking only
 - High intensity = heavy lifting, sprints
 - Moderate = tempo runs, 70-75 percent weights
-- Only create rest days when there is an actual scheduled match or rugby training event in the RUGBY SCHEDULE above
 - If user has skipped multiple workouts, make the plan slightly easier
 - workout_type must be one of: gym, run, skills, active_recovery, rest, rugby
 - Generate exactly 7 days per week for 4 weeks (28 days total)
