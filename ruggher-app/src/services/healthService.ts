@@ -26,7 +26,7 @@ if (Platform.OS === 'android') {
   try {
     HealthConnect = require('react-native-health-connect');
   } catch (e) {
-    console.warn('Health Connect unavailable:', e);
+    console.warn('⚠️ Health Connect unavailable:', e);
   }
 }
 

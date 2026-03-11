@@ -208,7 +208,16 @@ export default function HomeScreen() {
             }
 
             await loadHealthData();
-            await fetchAIRecommendation();
+
+// Fetch AI recommendation with safety wrapper for Android 14
+            try {
+                if (Platform.OS === 'ios') {
+                    await fetchAIRecommendation();
+                }
+            } catch (e) {
+                console.warn('⚠️ AI fetch failed, skipping:', e);
+                setAiRecommendation(null);
+            }
         } catch (error) {
             console.error('Error loading dashboard data:', error);
         } finally {
@@ -244,6 +253,10 @@ export default function HomeScreen() {
             }
 
             if (!plan?.plan?.weeks) return;
+            if (!plan.created_at) {
+                console.warn('⚠️ Plan missing created_at, skipping');
+                return;
+            }
 
             const planCreatedStr = plan.created_at.split('T')[0];
             const todayStr = new Date().toISOString().split('T')[0];
@@ -285,7 +298,7 @@ export default function HomeScreen() {
             try {
                 await aiService.generatePlan();
                 const newPlan = await aiService.getCurrentPlan();
-                if (newPlan?.plan?.weeks) {
+                if (newPlan?.plan?.weeks && newPlan.created_at) {
                     const planCreatedStr = newPlan.created_at.split('T')[0];
                     const todayStr = new Date().toISOString().split('T')[0];
                     const planCreatedDate = new Date(planCreatedStr + 'T00:00:00');
