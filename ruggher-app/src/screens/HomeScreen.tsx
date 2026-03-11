@@ -20,13 +20,18 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { authService, cycleService, injuryService, workoutService, aiService } from '../services/api';
 import { calculateCyclePhase, getPhaseColor } from '../utils/cycleHelpers';
-import { initializeHealthKit, getTodaysSummary, isHealthAvailable } from '../services/healthService';
+import { Platform } from 'react-native';
+const healthService = Platform.OS === 'ios'
+    ? require('../services/healthService')
+    : { initializeHealthKit: async () => false, getTodaysSummary: async () => ({}), isHealthAvailable: () => false };
+
+const { initializeHealthKit, getTodaysSummary, isHealthAvailable } = healthService;
 
 /**
  * Calculate injury risk based on three factors: injury history, hormonal phase, training load.
@@ -207,9 +212,12 @@ export default function HomeScreen() {
                 setNextEvent(null);
             }
 
-            await loadHealthData();
+            // Skip health integration on Android (Android 14 compatibility)
+            if (Platform.OS === 'ios') {
+                await loadHealthData();
+            }
 
-// Fetch AI recommendation with safety wrapper for Android 14
+            // Fetch AI recommendation with safety wrapper for Android 14
             try {
                 if (Platform.OS === 'ios') {
                     await fetchAIRecommendation();
