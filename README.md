@@ -4,7 +4,7 @@ A mobile app designed specifically for female rugby players to optimise training
 
 ## 🏉 Live Application
 
-- **iOS TestFlight**: [https://testflight.apple.com/join/3S6eP7nZ](https://testflight.apple.com/join/3S6eP7nZ)
+- **iOS TestFlight**: [https://testflight.apple.com/join/ByQjSVkE](https://testflight.apple.com/join/ByQjSVkE)
 - **Android APK**: [https://expo.dev/accounts/leonorparker/projects/ruggher-app/builds/3eca2c87-747b-49a2-b8c5-842521b28bc3](https://expo.dev/accounts/leonorparker/projects/ruggher-app/builds/3eca2c87-747b-49a2-b8c5-842521b28bc3)
 - **Backend API**: [https://ruggher-backend.onrender.com](https://ruggher-backend.onrender.com)
 - **API Documentation**: [https://ruggher-backend.onrender.com/docs](https://ruggher-backend.onrender.com/docs)
