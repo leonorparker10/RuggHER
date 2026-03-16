@@ -5,7 +5,7 @@ A mobile app designed specifically for female rugby players to optimise training
 ## 🏉 Live Application
 
 - **iOS TestFlight**: [https://testflight.apple.com/join/3S6eP7nZ](https://testflight.apple.com/join/3S6eP7nZ)
-- **Android APK**: _Link will be added after build completion_
+- **Android APK**: [https://expo.dev/accounts/leonorparker/projects/ruggher-app/builds/3eca2c87-747b-49a2-b8c5-842521b28bc3](https://expo.dev/accounts/leonorparker/projects/ruggher-app/builds/3eca2c87-747b-49a2-b8c5-842521b28bc3)
 - **Backend API**: [https://ruggher-backend.onrender.com](https://ruggher-backend.onrender.com)
 - **API Documentation**: [https://ruggher-backend.onrender.com/docs](https://ruggher-backend.onrender.com/docs)
 
@@ -35,15 +35,24 @@ RuggHER/
 │       ├── utils/                # Cycle phase calculations (cycleHelpers.ts)
 │       └── theme/                # Colours and styling
 │
-└── ruggher-backend/              # REST API
-    ├── app/
-    │   ├── main.py               # FastAPI application
-    │   ├── database.py           # PostgreSQL configuration
-    │   ├── models.py             # Database models
-    │   ├── routers/              # API endpoints (auth, cycle, workouts, injuries, ai)
-    │   └── ai/
-    │       └── gemini_generator.py  # Claude API integration
-    └── requirements.txt
+├── ruggher-backend/              # REST API
+│   ├── app/
+│   │   ├── main.py               # FastAPI application
+│   │   ├── database.py           # PostgreSQL configuration
+│   │   ├── models.py             # Database models
+│   │   ├── routers/              # API endpoints (auth, cycle, workouts, injuries, ai)
+│   │   └── ai/
+│   │       └── gemini_generator.py  # Claude API integration
+│   └── requirements.txt
+│
+├── dissertation/
+│   └── masters_project.pdf       # Final dissertation (20 pages)
+│
+├── testing/
+│   └── RuggHER_Testing.xlsx      # Test cases and user questionnaire
+│
+└── user-evaluation/
+    └── RuggHER.csv               # Raw user evaluation responses (n=17)
 ```
 
 ## ✨ Features
@@ -251,11 +260,22 @@ git push github main
 - First-time plan generates during signup (15-30 seconds)
 - Intensity rules: Menstrual = low, Follicular = high, Ovulation = high, Luteal = moderate
 
+## 📊 User Evaluation
+
+- **Participants**: 17 female rugby players
+- **Platforms**: 58.8% iOS, 41.2% Android
+- **Experience**: 58.8% with 5+ years rugby experience
+- **Key Results**:
+  - 88.2% strongly agree app is needed for female rugby players
+  - 82.4% would recommend to teammates
+  - 94.2% rated recommendation positively (4 or 5/5)
+  - 82.4% reported injury risk feature taught them something new
+
 ## 👩‍💻 Author
 
-**Leonor Parker**  
-MSc Computer Science, University of Birmingham (2025-26)  
-Student ID: LXP204  
+**Léonor Parker**  
+MSci Computer Science, University of Birmingham (2025-26)  
+Student ID: 2484502  
 **Supervisor**: Dr Tao Chen  
 **Submission Deadline**: March 27, 2026
 
@@ -265,6 +285,7 @@ Student ID: LXP204
 - **Render** for backend hosting
 - **Expo & EAS Build** for cross-platform development
 - **University of Birmingham School of Computer Science**
+- **17 female rugby players** who participated in user evaluation
 
 ---
 
