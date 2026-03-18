@@ -115,6 +115,21 @@ Personalised injury risk assessment based on current cycle phase, weekly trainin
 - Password visibility toggles
 - GDPR-compliant data handling
 
+## ⚠️ Important Usage Notes
+
+### First-Time Registration
+**CRITICAL**: When creating a new account, **do not navigate away from the registration screen** while "Creating your account..." is displayed. The app is generating your personalized 4-week AI workout plan, which takes 15-30 seconds.
+
+- ✅ Wait for the "Account created successfully!" message
+- ❌ Do not press back, close the app, or switch screens during registration
+- If interrupted, the AI plan generation may fail and require account deletion + re-registration
+
+### Known Limitations
+- **Android Calendar Bug**: Some Android devices experience date picker scrolling issues (affects ~29% of Android users, primarily device/version-specific)
+- **Health Data**: Requires development build (EAS Build), not available in Expo Go
+- **First Login Delay**: Initial AI plan generation takes 15-30 seconds on signup
+
+
 ## 🛠️ Development Setup
 
 ### Backend
