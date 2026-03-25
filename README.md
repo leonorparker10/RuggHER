@@ -59,8 +59,7 @@ RuggHER/
 │   └── requirements.txt
 │
 ├── report/
-│   ├── masters_project.pdf       # Final dissertation
-│   └── screenshots/              # Application screenshots
+│   ├── report.pdf       # Final dissertation
 │
 ├── testing/
 │   └── RuggHER_Testing.xlsx      # Test cases and user questionnaire
